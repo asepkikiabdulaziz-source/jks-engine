@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nabati Cuan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="auth.js"></script>
+    <style>
+        body {
+            background: #fafafa;
+            min-height: 100vh;
+        }
+        .app-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .app-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+        }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+    </style>
+</head>
+<body class="bg-zinc-50">
+    <!-- Auth Check -->
+    <script>
+        if (!auth.isAuthenticated()) {
+            window.location.href = '/login.html';
+        }
+    </script>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-zinc-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-bold text-lg">
+                        JK
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-zinc-900">JKS Platform</h1>
+                        <p class="text-xs text-zinc-500">Multi-Application Portal</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-right">
+                        <div class="text-sm font-semibold text-zinc-900" id="user-name">Loading...</div>
+                        <div class="text-xs text-zinc-500" id="user-role">Loading...</div>
+                    </div>
+                    <button 
+                        onclick="auth.logout()" 
+                        class="rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-700 font-semibold py-2 px-4 hover:bg-zinc-200 transition flex items-center gap-2"
+                    >
+                        <i class="fas fa-sign-out-alt"></i>
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Welcome Section -->
+        <div class="mb-8 fade-in">
+            <h2 class="text-2xl font-bold text-zinc-900 mb-2">Selamat Datang, <span id="welcome-name">User</span></h2>
+            <p class="text-zinc-600">Pilih aplikasi yang ingin Anda akses</p>
+        </div>
+
+        <!-- Apps Grid -->
+        <div id="apps-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
+            <div class="col-span-full text-center py-12">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-zinc-900"></div>
+                <p class="mt-2 text-zinc-600">Memuat aplikasi...</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-12 border-t border-zinc-200 bg-white py-4">
+        <div class="max-w-7xl mx-auto px-4 text-center text-sm text-zinc-500">
+            <p>JKS Engine v2.5 - Sales Force Automation Platform</p>
+        </div>
+    </footer>
+
+    <script>
+        // Configuration - Use same logic as utils.js for consistency
+        const API_BASE_URL = (() => {
+            if (window.location.protocol === 'file:') {
+                console.warn('[API] Running from file:// protocol. Using localhost:8000 as fallback.');
+                return 'http://localhost:8000';
+            }
+            return window.location.origin;
+        })();
+        
+        console.log('[PORTAL] Using backend URL:', API_BASE_URL);
+        
+        // Load user info
+        const userProfile = JSON.parse(localStorage.getItem('user_profile') || '{}');
+        document.getElementById('user-name').textContent = userProfile.full_name || 'User';
+        document.getElementById('user-role').textContent = `(${userProfile.role_level || userProfile.role || 'Unknown'})`;
+        document.getElementById('welcome-name').textContent = userProfile.full_name || 'User';
+
+        // Icon mapping untuk apps
+        const iconMap = {
+            'fas fa-users': 'fas fa-users',
+            'fas fa-route': 'fas fa-route',
+            'fas fa-mobile-alt': 'fas fa-mobile-alt',
+            'fas fa-chart-line': 'fas fa-chart-line',
+            'fas fa-cog': 'fas fa-cog',
+            'default': 'fas fa-cube'
+        };
+
+        // Load available apps
+        async function loadApps() {
+            try {
+                const token = localStorage.getItem('auth_token');
+                if (!token) {
+                    window.location.href = '/login.html';
+                    return;
+                }
+
+                const response = await fetch(`${API_BASE_URL}/api/portal/apps`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        // Token expired, redirect to login
+                        auth.logout();
+                        return;
+                    }
+                    throw new Error('Failed to load apps');
+                }
+                
+                const data = await response.json();
+                
+                if (!data.apps || data.apps.length === 0) {
+                    document.getElementById('apps-container').innerHTML = `
+                        <div class="col-span-full">
+                            <div class="bg-white rounded-2xl border border-zinc-200 p-8 text-center">
+                                <i class="fas fa-exclamation-triangle text-5xl text-zinc-400 mb-4"></i>
+                                <h3 class="text-xl font-bold text-zinc-900 mb-2">Tidak ada aplikasi tersedia</h3>
+                                <p class="text-zinc-600 mb-4">Tidak ada aplikasi yang dapat diakses untuk role Anda saat ini.</p>
+                                <button 
+                                    onclick="auth.logout()" 
+                                    class="rounded-2xl bg-zinc-900 text-white px-6 py-2 hover:bg-zinc-800 transition"
+                                >
+                                    Kembali ke Login
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                // Auto-redirect jika hanya 1 app (seamless experience)
+                if (data.apps.length === 1) {
+                    // Small delay untuk UX (user bisa lihat portal sebentar)
+                    setTimeout(() => {
+                        window.location.href = data.apps[0].url;
+                    }, 500);
+                    return;
+                }
+
+                // Render apps jika multiple
+                renderApps(data.apps);
+                
+            } catch (error) {
+                console.error('Failed to load apps:', error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Memuat Aplikasi',
+                    text: 'Terjadi kesalahan saat memuat daftar aplikasi. Silakan refresh halaman.',
+                    confirmButtonColor: '#18181b'
+                });
+            }
+        }
+
+        function renderApps(apps) {
+            const container = document.getElementById('apps-container');
+            
+            if (!apps || apps.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full">
+                        <div class="bg-white rounded-2xl border border-zinc-200 p-8 text-center">
+                            <p class="text-zinc-600">Tidak ada aplikasi tersedia</p>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = apps.map((app, index) => {
+                const icon = app.icon || iconMap.default;
+                const description = app.description || 'Akses aplikasi';
+                
+                return `
+                    <div class="app-card bg-white rounded-2xl border border-zinc-200 p-6 fade-in hover:border-zinc-300" 
+                         style="animation-delay: ${index * 0.1}s"
+                         onclick="navigateToApp('${app.url}')">
+                        <div class="text-center">
+                            <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-zinc-900 to-zinc-700 rounded-2xl mb-4">
+                                <i class="${icon} text-2xl text-white"></i>
+                            </div>
+                            <h3 class="text-xl font-bold text-zinc-900 mb-2">${app.name}</h3>
+                            <p class="text-zinc-600 text-sm mb-4 min-h-[40px]">${description}</p>
+                            <div class="inline-flex items-center gap-2 text-zinc-900 font-semibold text-sm bg-zinc-100 px-4 py-2 rounded-xl">
+                                <span>Buka Aplikasi</span>
+                                <i class="fas fa-arrow-right"></i>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function navigateToApp(url) {
+            if (url) {
+                window.location.href = url;
+            }
+        }
+
+        // Load apps on page load
+        loadApps();
+    </script>
+</body>
+</html>

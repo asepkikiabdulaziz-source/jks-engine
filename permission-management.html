@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Permission Management - JKS Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="auth.js"></script>
+    <style>
+        body {
+            background: #fafafa;
+            min-height: 100vh;
+        }
+        .permission-card {
+            transition: all 0.2s ease;
+        }
+        .permission-card:hover {
+            background-color: #f9fafb;
+        }
+        .accordion-header {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .accordion-header:hover {
+            background-color: #f4f4f5;
+        }
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .accordion-content.open {
+            max-height: 5000px;
+        }
+        .accordion-icon {
+            transition: transform 0.3s ease;
+        }
+        .accordion-icon.rotated {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body class="bg-zinc-50">
+    <!-- Auth Check -->
+    <script>
+        if (!auth.isAuthenticated()) {
+            window.location.href = '/login.html';
+        }
+    </script>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-zinc-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <button 
+                        onclick="window.location.href='/portal.html'" 
+                        class="rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-700 font-semibold py-2 px-4 hover:bg-zinc-200 transition flex items-center gap-2"
+                    >
+                        <i class="fas fa-arrow-left"></i>
+                        Back to Portal
+                    </button>
+                    <div class="h-10 w-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-bold text-lg">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-zinc-900">Permission Management</h1>
+                        <p class="text-xs text-zinc-500">Manage roles and permissions</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-right">
+                        <div class="text-sm font-semibold text-zinc-900" id="user-name">Loading...</div>
+                        <div class="text-xs text-zinc-500" id="user-role">Loading...</div>
+                    </div>
+                    <button 
+                        onclick="auth.logout()" 
+                        class="rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-700 font-semibold py-2 px-4 hover:bg-zinc-200 transition flex items-center gap-2"
+                    >
+                        <i class="fas fa-sign-out-alt"></i>
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Header Section -->
+        <div class="mb-6 flex justify-between items-center">
+            <div>
+                <h2 class="text-2xl font-bold text-zinc-900 mb-2">Permission Management</h2>
+                <p class="text-zinc-600">Atur akses dan izin untuk setiap peran di sistem</p>
+            </div>
+            <button onclick="showCreatePermissionModal()" class="rounded-2xl bg-zinc-900 text-white px-4 py-2 hover:bg-zinc-800 text-sm font-semibold flex items-center gap-2">
+                <i class="fas fa-plus"></i>
+                Add Permission
+            </button>
+        </div>
+
+        <!-- Role Selector -->
+        <div class="bg-white rounded-2xl border border-zinc-200 p-4 mb-6">
+                    <label class="block text-sm font-medium text-zinc-700 mb-2">Pilih Peran:</label>
+                    <select id="permission-role-select" onchange="loadRolePermissions()" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300 w-full max-w-xs"
+                        aria-label="Pilih Peran untuk melihat dan mengatur akses"
+                        title="Pilih Peran">
+                        <option value="">-- Pilih Peran --</option>
+                    </select>
+        </div>
+
+        <!-- Permission Matrix -->
+        <div id="permission-matrix-container" class="bg-white rounded-2xl border border-zinc-200 p-6">
+                <p class="text-zinc-500 text-sm text-center py-8">Pilih peran untuk melihat dan mengatur akses</p>
+        </div>
+    </main>
+
+    <script>
+        // Configuration - Use same logic as utils.js for consistency
+        const API_BASE_URL = (() => {
+            if (window.location.protocol === 'file:') {
+                console.warn('[API] Running from file:// protocol. Using localhost:8000 as fallback.');
+                return 'http://localhost:8000';
+            }
+            return window.location.origin;
+        })();
+        
+        console.log('[PERMISSION] Using backend URL:', API_BASE_URL);
+        
+        // Load user info
+        const userProfile = JSON.parse(localStorage.getItem('user_profile') || '{}');
+        document.getElementById('user-name').textContent = userProfile.full_name || 'User';
+        document.getElementById('user-role').textContent = `(${userProfile.role_level || userProfile.role || 'Unknown'})`;
+
+        // Permission management state
+        let allPermissions = [];
+        let allRoles = [];
+        let currentRolePermissions = [];
+
+        // Helper function for authenticated fetch
+        async function authenticatedFetch(url, options = {}) {
+            const token = localStorage.getItem('auth_token');
+            if (!token) {
+                throw new Error('No authentication token');
+            }
+            
+            const headers = {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+                ...(options.headers || {})
+            };
+            
+            const mergedOptions = {
+                ...options,
+                headers: headers
+            };
+            
+            return fetch(url, mergedOptions);
+        }
+
+        // Load permissions data
+        async function loadPermissionsData() {
+            try {
+                await Promise.all([
+                    loadAllRoles(),
+                    loadAllPermissions()
+                ]);
+            } catch (error) {
+                console.error('Failed to load permissions data:', error);
+                Swal.fire('Error', 'Gagal memuat data permissions', 'error');
+            }
+        }
+
+        async function loadAllRoles() {
+            try {
+                const response = await authenticatedFetch('/api/permissions/roles');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    allRoles = data.roles || [];
+                    populateRoleSelector();
+                }
+            } catch (error) {
+                console.error('Failed to load roles:', error);
+            }
+        }
+
+        async function loadAllPermissions() {
+            try {
+                const response = await authenticatedFetch('/api/permissions/list');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    allPermissions = data.permissions || [];
+                }
+            } catch (error) {
+                console.error('Failed to load permissions:', error);
+            }
+        }
+
+        function populateRoleSelector() {
+            const select = document.getElementById('permission-role-select');
+            if (!select) return;
+            
+            select.innerHTML = '<option value="">-- Select Role --</option>';
+            allRoles.forEach(role => {
+                const option = document.createElement('option');
+                option.value = role;
+                option.textContent = role;
+                select.appendChild(option);
+            });
+        }
+
+        async function loadRolePermissions() {
+            const roleSelect = document.getElementById('permission-role-select');
+            const roleCode = roleSelect ? roleSelect.value : '';
+            
+            if (!roleCode) {
+                document.getElementById('permission-matrix-container').innerHTML = 
+                    '<p class="text-zinc-500 text-sm text-center py-8">Pilih role untuk melihat dan mengatur permissions</p>';
+                return;
+            }
+            
+            try {
+                const response = await authenticatedFetch(`/api/permissions/by-role/${roleCode}`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    currentRolePermissions = data.permissions || [];
+                    renderPermissionMatrix(roleCode);
+                }
+            } catch (error) {
+                console.error('Failed to load role permissions:', error);
+                Swal.fire('Error', 'Gagal memuat permissions untuk role ini', 'error');
+            }
+        }
+
+        // Mapping untuk bahasa yang lebih praktis
+        const permissionLabels = {
+            'plan.view': 'Lihat Rencana Rute',
+            'plan.create': 'Buat Rencana Rute',
+            'plan.edit': 'Edit Rencana Rute',
+            'plan.delete': 'Hapus Rencana Rute',
+            'plan.submit': 'Submit Rencana Rute',
+            'plan.reoptimize': 'Reoptimize Rencana Rute',
+            'plan.view_assignments': 'Lihat Penugasan Salesman',
+            'plan.assign_salesman': 'Tugaskan Salesman ke Rute',
+            'employee.view': 'Lihat Data Karyawan',
+            'employee.create': 'Tambah Karyawan Baru',
+            'employee.edit': 'Edit Data Karyawan',
+            'employee.delete': 'Hapus Karyawan',
+            'employee.reset_password': 'Reset Password Karyawan',
+            'slot.view': 'Lihat Data Slot',
+            'slot.create': 'Buat Slot Baru',
+            'slot.edit': 'Edit Slot',
+            'slot.delete': 'Hapus Slot',
+            'assignment.view': 'Lihat Penugasan',
+            'assignment.create': 'Buat Penugasan',
+            'assignment.edit': 'Edit Penugasan',
+            'assignment.delete': 'Hapus Penugasan',
+            'salesman.view': 'Lihat Data Salesman',
+            'salesman.create': 'Tambah Salesman',
+            'salesman.update': 'Update Data Salesman',
+            'data.view': 'Lihat Data Master',
+            'data.upload': 'Upload Data Master',
+            'map.view': 'Lihat Peta & Rute',
+            'admin.migrate': 'Akses Admin & Migration',
+            'admin.set_engine_version': 'Atur Engine Version Default',
+            '*': 'Semua Akses (Super Admin)'
+        };
+
+        const moduleLabels = {
+            'plan': 'Perencanaan Rute',
+            'employee': 'Manajemen Karyawan',
+            'slot': 'Manajemen Slot',
+            'assignment': 'Penugasan',
+            'salesman': 'Data Salesman',
+            'data': 'Data Master',
+            'map': 'Peta & Visualisasi',
+            'admin': 'Administrasi'
+        };
+
+        // Referensi singkat: tabel & endpoint yang terdampak
+        const permissionRefs = {
+            'plan.view': { tables: ['route_plans', 'plan_assignments', 'master_slots'], endpoints: ['/api/plans', '/api/get-plan-data'] },
+            'plan.create': { tables: ['route_plans', 'generated_routes', 'sales_teams'], endpoints: ['/api/create-plan'] },
+            'plan.edit': { tables: ['route_plans', 'generated_routes'], endpoints: ['/api/create-plan', '/api/adjust-plan'] },
+            'plan.delete': { tables: ['route_plans', 'generated_routes', 'sales_teams'], endpoints: ['/api/delete-plan'] },
+            'plan.submit': { tables: ['route_plans'], endpoints: ['/api/submit-plan'] },
+            'plan.reoptimize': { tables: ['generated_routes'], endpoints: ['/api/reoptimize-plan'] },
+            'plan.view_assignments': { tables: ['plan_assignments', 'master_slots', 'master_employee'], endpoints: ['/api/plan-assignments'] },
+            'plan.assign_salesman': { tables: ['plan_assignments', 'master_slots', 'master_employee'], endpoints: ['/api/assign-salesman', '/api/slot-info'] },
+            'employee.view': { tables: ['master_employee', 'employee_position_history'], endpoints: ['/api/user-management/employees'] },
+            'employee.create': { tables: ['master_employee'], endpoints: ['/api/user-management/employees'] },
+            'employee.edit': { tables: ['master_employee'], endpoints: ['/api/user-management/employees'] },
+            'employee.delete': { tables: ['master_employee'], endpoints: ['/api/user-management/employees'] },
+            'employee.reset_password': { tables: ['master_employee'], endpoints: ['/api/auth/reset-password'] },
+            'slot.view': { tables: ['master_slots', 'ref_job_title', 'ref_div_sls'], endpoints: ['/api/user-management/slots'] },
+            'slot.create': { tables: ['master_slots'], endpoints: ['/api/user-management/slots'] },
+            'slot.edit': { tables: ['master_slots'], endpoints: ['/api/user-management/slots/{id}'] },
+            'slot.delete': { tables: ['master_slots'], endpoints: ['/api/user-management/slots/{id}'] },
+            'assignment.view': { tables: ['plan_assignments', 'master_slots', 'master_employee'], endpoints: ['/api/plan-assignments'] },
+            'assignment.create': { tables: ['plan_assignments'], endpoints: ['/api/plan-assignments'] },
+            'assignment.edit': { tables: ['plan_assignments'], endpoints: ['/api/plan-assignments/{id}'] },
+            'assignment.delete': { tables: ['plan_assignments'], endpoints: ['/api/plan-assignments/{id}'] },
+            'salesman.view': { tables: ['master_employee', 'employee_position_history'], endpoints: ['/api/user-management/employees'] },
+            'salesman.create': { tables: ['master_employee'], endpoints: ['/api/user-management/employees'] },
+            'salesman.update': { tables: ['master_employee'], endpoints: ['/api/user-management/employees/{id}'] },
+            'data.view': { tables: ['master_depos', 'master_regions', 'master_stores'], endpoints: ['/api/get-metadata', '/api/auth/depos'] },
+            'data.upload': { tables: ['master_depos', 'master_regions', 'master_stores'], endpoints: ['/api/data/upload'] },
+            'map.view': { tables: ['master_stores', 'route_plans'], endpoints: ['/api/get-metadata', '/api/plan-assignments'] },
+            'admin.migrate': { tables: ['ref_permission', 'ref_role_permission', 'sys_applications'], endpoints: ['/api/permissions/*', '/api/portal/apps'] },
+            'admin.set_engine_version': { tables: ['sys_feature_flags'], endpoints: ['/api/engine-version'] },
+            '*': { tables: ['Semua tabel terkait module di atas'], endpoints: ['Semua endpoint terkait module di atas'] }
+        };
+
+        function getPermissionLabel(code) {
+            return permissionLabels[code] || code;
+        }
+
+        function getModuleLabel(module) {
+            return moduleLabels[module] || module.toUpperCase();
+        }
+
+        // Tampilkan referensi tabel & endpoint
+        window.showPermissionReference = function(permissionCode) {
+            const ref = permissionRefs[permissionCode];
+            const label = getPermissionLabel(permissionCode);
+            if (!ref) {
+                Swal.fire({
+                    icon: 'info',
+                    title: label,
+                    text: 'Belum ada referensi detail untuk akses ini.',
+                });
+                return;
+            }
+
+            const tables = (ref.tables || []).map(t => `<li class="text-sm text-zinc-800">${t}</li>`).join('') || '<li class="text-sm text-zinc-500">-</li>';
+            const endpoints = (ref.endpoints || []).map(e => `<li class="text-sm text-zinc-800 font-mono">${e}</li>`).join('') || '<li class="text-sm text-zinc-500">-</li>';
+
+            Swal.fire({
+                title: label,
+                html: `
+                    <div class="text-left space-y-3">
+                        <div>
+                            <div class="text-xs uppercase text-zinc-500">Tabel terkait</div>
+                            <ul class="list-disc ml-5 mt-1 space-y-1">${tables}</ul>
+                        </div>
+                        <div>
+                            <div class="text-xs uppercase text-zinc-500">Endpoint terkait</div>
+                            <ul class="list-disc ml-5 mt-1 space-y-1">${endpoints}</ul>
+                        </div>
+                    </div>
+                `,
+                confirmButtonText: 'Tutup',
+                confirmButtonColor: '#18181b'
+            });
+        };
+
+        // Make toggleAccordion globally accessible
+        window.toggleAccordion = function(moduleId) {
+            const content = document.getElementById(`accordion-content-${moduleId}`);
+            const icon = document.getElementById(`accordion-icon-${moduleId}`);
+            
+            if (content && icon) {
+                content.classList.toggle('open');
+                icon.classList.toggle('rotated');
+            }
+        };
+
+        function renderPermissionMatrix(roleCode) {
+            const container = document.getElementById('permission-matrix-container');
+            if (!container) return;
+            
+            // Group permissions by module
+            const permissionsByModule = {};
+            allPermissions.forEach(perm => {
+                if (!permissionsByModule[perm.module]) {
+                    permissionsByModule[perm.module] = [];
+                }
+                permissionsByModule[perm.module].push(perm);
+            });
+            
+            // Get assigned permission codes for this role
+            const assignedCodes = currentRolePermissions.map(p => p.code);
+            const hasWildcard = assignedCodes.includes('*');
+            
+            // Count assigned permissions per module
+            const moduleStats = {};
+            Object.keys(permissionsByModule).forEach(module => {
+                const total = permissionsByModule[module].length;
+                const assigned = permissionsByModule[module].filter(p => 
+                    hasWildcard || assignedCodes.includes(p.code)
+                ).length;
+                moduleStats[module] = { total, assigned };
+            });
+            
+            let html = `
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold text-zinc-900 mb-2">Role: <span class="text-zinc-700">${roleCode}</span></h3>
+                    ${hasWildcard ? '<p class="text-green-600 text-sm mb-4 flex items-center gap-2"><i class="fas fa-check-circle"></i>Memiliki semua akses (super admin)</p>' : ''}
+                </div>
+                
+                <div class="space-y-3">
+            `;
+            
+            // Render each module as accordion
+            Object.keys(permissionsByModule).sort().forEach((module, index) => {
+                const moduleId = `module-${index}`;
+                const stats = moduleStats[module];
+                const isOpen = index === 0; // First module open by default
+                
+                html += `
+                    <div class="border border-zinc-200 rounded-xl overflow-hidden">
+                        <div class="accordion-header flex items-center justify-between p-4 bg-zinc-50" 
+                             onclick="toggleAccordion('${moduleId}')">
+                            <div class="flex items-center gap-3">
+                                <i class="fas fa-chevron-down accordion-icon ${isOpen ? 'rotated' : ''}" id="accordion-icon-${moduleId}"></i>
+                                <div>
+                                    <h6 class="font-semibold text-zinc-900 text-base">${getModuleLabel(module)}</h6>
+                                    <p class="text-xs text-zinc-500 mt-0.5">
+                                        ${stats.assigned} dari ${stats.total} akses diberikan
+                                        ${stats.assigned === stats.total ? '✓' : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="text-sm font-medium ${stats.assigned === stats.total ? 'text-green-600' : 'text-zinc-500'}">
+                                ${stats.assigned === stats.total ? 'Lengkap' : 'Belum Lengkap'}
+                            </div>
+                        </div>
+                        <div class="accordion-content ${isOpen ? 'open' : ''}" id="accordion-content-${moduleId}">
+                            <div class="p-4 bg-white">
+                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                `;
+                
+                permissionsByModule[module].forEach(perm => {
+                    const isAssigned = hasWildcard || assignedCodes.includes(perm.code);
+                    const label = getPermissionLabel(perm.code);
+                    const ref = permissionRefs[perm.code];
+                    html += `
+                        <div class="permission-card flex items-start p-3 rounded-lg border ${isAssigned ? 'border-green-300 bg-green-50' : 'border-zinc-200 bg-white'} hover:shadow-sm">
+                            <input type="checkbox" 
+                                ${isAssigned ? 'checked' : ''} 
+                                ${hasWildcard ? 'disabled' : ''}
+                                onchange="togglePermission('${roleCode}', '${perm.code}', this.checked)"
+                                class="mt-1 mr-3 rounded border-zinc-300 text-green-600 focus:ring-green-500">
+                            <div class="flex-1">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div class="text-sm font-medium text-zinc-900 mb-1">${label}</div>
+                                        <div class="text-xs text-zinc-500 font-mono">${perm.code}</div>
+                                    </div>
+                                    <button 
+                                        type="button"
+                                        onclick="showPermissionReference('${perm.code}')"
+                                        class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
+                                        <i class="fas fa-info-circle"></i> Referensi
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += `
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                </div>
+            `;
+            
+            container.innerHTML = html;
+        }
+
+        async function togglePermission(roleCode, permissionCode, isChecked) {
+            try {
+                if (isChecked) {
+                    // Assign permission
+                    const response = await authenticatedFetch('/api/permissions/assign', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            role_code: roleCode,
+                            permission_code: permissionCode
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    if (data.status === 'success') {
+                        await loadRolePermissions();
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            text: 'Akses berhasil diberikan',
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+                    }
+                } else {
+                    // Unassign permission
+                    const response = await authenticatedFetch(`/api/permissions/unassign?role_code=${roleCode}&permission_code=${permissionCode}`, {
+                        method: 'DELETE'
+                    });
+                    
+                    const data = await response.json();
+                    if (data.status === 'success') {
+                        await loadRolePermissions();
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            text: 'Akses berhasil dicabut',
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to toggle permission:', error);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal',
+                    text: 'Tidak dapat mengubah akses. Silakan coba lagi.',
+                    timer: 2000,
+                    showConfirmButton: false
+                });
+                await loadRolePermissions();
+            }
+        }
+
+        async function showCreatePermissionModal() {
+            const { value: formValues } = await Swal.fire({
+                title: 'Tambah Akses Baru',
+                html: `
+                    <div class="text-left space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-zinc-700 mb-1">Kode Akses <span class="text-red-500">*</span></label>
+                            <input id="perm-code" class="swal2-input" placeholder="contoh: plan.export" required>
+                            <p class="text-xs text-zinc-500 mt-1">Format: {modul}.{aksi}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-zinc-700 mb-1">Nama Akses <span class="text-red-500">*</span></label>
+                            <input id="perm-name" class="swal2-input" placeholder="contoh: Export Rencana Rute" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-zinc-700 mb-1">Deskripsi</label>
+                            <textarea id="perm-desc" class="swal2-textarea" placeholder="Penjelasan singkat (opsional)"></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-zinc-700 mb-1">Modul <span class="text-red-500">*</span></label>
+                                <input id="perm-module" class="swal2-input" placeholder="contoh: plan" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-zinc-700 mb-1">Aksi <span class="text-red-500">*</span></label>
+                                <input id="perm-action" class="swal2-input" placeholder="contoh: export" required>
+                            </div>
+                        </div>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: 'Simpan',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#18181b',
+                preConfirm: () => {
+                    const code = document.getElementById('perm-code').value.trim();
+                    const name = document.getElementById('perm-name').value.trim();
+                    const desc = document.getElementById('perm-desc').value.trim();
+                    const module = document.getElementById('perm-module').value.trim();
+                    const action = document.getElementById('perm-action').value.trim();
+                    
+                    if (!code || !name || !module || !action) {
+                        Swal.showValidationMessage('Semua field wajib diisi');
+                        return false;
+                    }
+                    
+                    if (!code.includes('.')) {
+                        Swal.showValidationMessage('Kode akses harus dalam format: {modul}.{aksi}');
+                        return false;
+                    }
+                    
+                    return {
+                        code,
+                        name,
+                        description: desc || null,
+                        module,
+                        action
+                    };
+                }
+            });
+            
+            if (formValues) {
+                try {
+                    const response = await authenticatedFetch('/api/permissions/create', {
+                        method: 'POST',
+                        body: JSON.stringify(formValues)
+                    });
+                    
+                    const data = await response.json();
+                    if (data.status === 'success') {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            text: 'Akses baru berhasil ditambahkan',
+                            timer: 1500,
+                            showConfirmButton: false
+                        });
+                        await loadAllPermissions();
+                        const roleSelect = document.getElementById('permission-role-select');
+                        if (roleSelect && roleSelect.value) {
+                            await loadRolePermissions();
+                        }
+                    }
+                } catch (error) {
+                    console.error('Failed to create permission:', error);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Gagal',
+                        text: 'Tidak dapat menambahkan akses baru. Silakan coba lagi.',
+                        timer: 2000,
+                        showConfirmButton: false
+                    });
+                }
+            }
+        }
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            await loadPermissionsData();
+        });
+    </script>
+</body>
+</html>
+

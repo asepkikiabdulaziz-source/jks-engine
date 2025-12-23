@@ -1,0 +1,478 @@
+body { 
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    background: #f8fafc;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* =======================================================
+   TEAM CONFIG GRID (Tailwind CDN safe)
+   Tailwind default does NOT include grid-cols-20.
+   We use a plain CSS helper class instead.
+   ======================================================= */
+.team-grid-20 {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: 0.5rem; /* matches gap-2 */
+    align-items: center;
+}
+
+.team-grid-18 {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(0, 1fr));
+    gap: 0.5rem; /* matches gap-2 */
+    align-items: center;
+}
+
+/* Ensure all sections are properly layered */
+section[id^="view-"] {
+    z-index: 10;
+}
+
+section[id^="view-"].hidden {
+    display: none !important;
+}
+
+/* --- MODAL DISPLAY FIX --- */
+/* Ensure hidden modals stay hidden on page refresh */
+.hidden {
+    display: none !important;
+}
+
+#staging-preview-modal.hidden,
+#adjustment-modal.hidden,
+#assign-salesman-modal.hidden,
+#app-launcher-modal.hidden {
+    display: none !important;
+}
+
+.sidebar-item { 
+    transition: all 0.15s ease; 
+    border-left: 3px solid transparent; 
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+.sidebar-item:hover, .sidebar-item.active { 
+    background: #1e293b; 
+    border-left-color: #3b82f6; 
+    color: white; 
+}
+
+.map-container { height: 100%; width: 100%; z-index: 1; }
+.checkbox-group { max-height: 120px; overflow-y: auto; border: 1px solid #e2e8f0; padding: 0.5rem; background: white; border-radius: 0.375rem; }
+
+/* --- UMUM TABLE STYLES --- */
+.matrix-table { 
+    width: 100%; 
+    border-collapse: collapse; 
+    font-size: 12px;
+    background: white;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+.matrix-table th, .matrix-table td { 
+    border: 1px solid #e2e8f0;
+    padding: 6px 8px;
+    vertical-align: middle;
+    line-height: 1.4;
+    color: #1e293b;
+}
+.matrix-table thead th { 
+    background-color: #475569;
+    font-weight: 600;
+    color: white;
+    text-align: center;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    padding: 8px 6px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+/* --- KHUSUS MATRIKS SALES (BEBAN) --- */
+table.sales-matrix { 
+    table-layout: fixed;
+}
+
+/* Zebra striping untuk readability */
+table.sales-matrix tbody tr:nth-child(even):not(.bg-sales-header):not(.bg-role-header):not(.bg-cycle-row) {
+    background-color: #f8fafc;
+}
+
+/* 1. Kolom Salesman */
+table.sales-matrix thead tr:first-child th:nth-child(1),
+table.sales-matrix tbody td:nth-child(1) { 
+    width: 20%; 
+    text-align: left; 
+    font-weight: 600;
+    padding-left: 10px;
+    font-size: 12px;
+} 
+
+/* 2. Kolom Hari */
+table.sales-matrix thead tr:nth-child(2) th,
+table.sales-matrix tbody td:nth-child(n+2):nth-child(-n+7) { 
+    width: 12%; 
+    text-align: center !important; 
+    vertical-align: top !important;
+    font-size: 11px !important;
+} 
+
+/* Better kelurahan name wrapping */
+table.sales-matrix tbody td:nth-child(n+2):nth-child(-n+7) {
+    line-height: 1.35 !important;
+    word-break: break-word;
+    padding: 5px 4px !important;
+} 
+
+/* 3. Kolom Total */
+table.sales-matrix thead tr:first-child th:last-child {
+    width: 70px !important;
+    min-width: 70px;
+    max-width: 70px;
+    text-align: center !important;
+    font-weight: 600 !important;
+    vertical-align: middle !important;
+    background-color: #475569 !important;
+    color: white !important;
+    font-size: 11px !important;
+}
+
+/* Body Total cells */
+table.sales-matrix tbody td:last-child { 
+    width: 70px !important;
+    min-width: 70px;
+    max-width: 70px;
+    text-align: center !important; 
+    font-weight: 600;
+    vertical-align: middle !important;
+    background-color: #f1f5f9 !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+}
+
+/* GRAND TOTAL row */
+table.sales-matrix tbody tr.bg-slate-800 {
+    background-color: #475569 !important;
+}
+
+table.sales-matrix tbody tr.bg-slate-800 td {
+    font-weight: 600 !important;
+    font-size: 12px !important;
+    padding: 8px 6px !important;
+    color: white !important;
+    text-transform: uppercase;
+    background-color: #475569 !important;
+    letter-spacing: 0.02em;
+}
+
+/* --- KHUSUS MATRIKS KELURAHAN (COVERAGE) --- */
+table.kelurahan-matrix { 
+    table-layout: auto;
+    font-size: 12px;
+}
+table.kelurahan-matrix td { 
+    white-space: nowrap;
+    padding: 5px 8px;
+}
+table.kelurahan-matrix th {
+    background-color: #475569;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Highlight & Collapsible Styles */
+.bg-role-header { 
+    background-color: #e0e7ff;
+    color: #334155;
+    font-weight: 600;
+    font-size: 12px;
+} 
+.bg-sales-header { 
+    background-color: #f8fafc;
+    font-weight: 600;
+    color: #1e293b;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12px;
+} 
+.bg-cycle-row { 
+    background-color: #ffffff; 
+    color: #475569;
+    font-size: 11px;
+    font-weight: 500;
+} 
+.bg-gray-100 { 
+    background-color: #f9fafb;
+}
+
+.collapsible-header { 
+    cursor: pointer; 
+    user-select: none; 
+    transition: all 0.15s ease;
+    font-weight: 600;
+    font-size: 12px;
+}
+.collapsible-header:hover { 
+    background-color: #f1f5f9;
+    transform: scale(1.002);
+}
+.collapsible-header i.fa-angle-right { 
+    transition: transform 0.15s;
+    color: #64748b;
+}
+.collapsible-header.expanded i.fa-angle-right { 
+    transform: rotate(90deg); 
+}
+
+/* Map Layout */
+#view-map {
+    display: flex;
+    flex-direction: column;
+}
+
+#view-map #map {
+    flex: 1;
+    position: relative;
+    min-height: 400px;
+}
+
+/* Matriks di halaman peta */
+#matrix-container-map {
+    overflow-x: auto;
+}
+
+#matrix-container-map .matrix-table {
+    font-size: 11px;
+}
+
+#matrix-container-map .matrix-table th,
+#matrix-container-map .matrix-table td {
+    padding: 4px 5px;
+}
+
+/* Marker Lingkaran Tipis */
+.number-icon {
+    background-color: white;
+    color: inherit;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    text-align: center;
+    font-weight: 700;
+    font-size: 10px;
+    line-height: 16px;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+}
+
+/* Store Card - Compact */
+.store-card {
+    border: 1px solid #e2e8f0;
+    background: white;
+    border-radius: 4px;
+    padding: 5px 6px;
+    font-size: 11px;
+    transition: all 0.15s ease;
+    cursor: pointer;
+    opacity: 1;
+    line-height: 1.4;
+}
+
+.store-card:hover {
+    border-color: #3b82f6;
+    background-color: #eff6ff;
+}
+
+.store-card.selected {
+    background: #dbeafe !important;
+    border: 2px solid #3b82f6 !important;
+    transform: scale(1.02);
+    box-shadow: 0 2px 4px rgba(59, 130, 246, 0.25) !important;
+    opacity: 1 !important;
+}
+
+.store-card.dimmed {
+    opacity: 0.5;
+    filter: grayscale(30%);
+}
+
+.store-card .seq-badge {
+    background: #3b82f6;
+    color: white;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-weight: 600;
+    font-size: 9px;
+}
+
+/* Multi-Select Filter Dropdowns */
+.filter-btn {
+    transition: all 0.15s;
+    font-size: 12px;
+}
+
+.filter-btn:hover {
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.dropdown-open {
+    display: block !important;
+}
+
+/* Gap Analysis - Permanent Labels */
+.gap-label-permanent {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none;
+    z-index: 650 !important;
+}
+
+.gap-label-permanent::before,
+.gap-label-permanent::after {
+    display: none !important;
+}
+
+.leaflet-tooltip.gap-label-permanent {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
+/* Custom depo icon */
+.custom-depo-icon {
+    background: transparent !important;
+    border: none !important;
+}
+
+/* Depo popup styling */
+.depo-popup .leaflet-popup-content-wrapper {
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+}
+
+.depo-popup .leaflet-popup-content {
+    margin: 8px;
+    font-size: 12px;
+}
+
+/* Gap Analysis - Hover Tooltip */
+.gap-tooltip-hover {
+    background: white;
+    border: 1px solid #374151;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 11px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    text-align: center;
+}
+
+/* Fix Z-index and positioning */
+.leaflet-pane {
+    z-index: auto;
+}
+
+.leaflet-popup-pane {
+    z-index: 700;
+}
+
+.leaflet-tooltip-pane {
+    z-index: 650;
+}
+
+/* Map Container */
+#map {
+    background-color: white;
+    width: 100%;
+    height: 100%;
+}
+
+.leaflet-container {
+    background-color: white;
+    width: 100%;
+    height: 100%;
+}
+
+#map.bg-slate-200 {
+    background-color: white !important;
+}
+
+.leaflet-top,
+.leaflet-bottom {
+    z-index: 1000;
+}
+
+/* Professional Typography Overrides */
+h1, h2, h3, h4, h5, h6 {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+}
+
+/* Compact Button Styles */
+button {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+
+/* Compact Form Elements */
+input, select, textarea {
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* Summary Cards - Compact */
+.summary-card {
+    padding: 12px;
+    border-radius: 6px;
+}
+
+.summary-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+}
+
+.summary-value {
+    font-size: 20px;
+    font-weight: 600;
+    color: #1e293b;
+    letter-spacing: -0.02em;
+}
+
+/* Breakdown Lists */
+.breakdown-list {
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* Salesman Table */
+/* Salesman table styling removed - now uses consistent table styling with customer table */
+
+.team-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.02em;
+}

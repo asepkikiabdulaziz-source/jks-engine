@@ -1,0 +1,772 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HR Management - JKS Platform</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Authentication -->
+    <script src="auth.js"></script>
+    
+    <style>
+        body {
+            background: #fafafa;
+            min-height: 100vh;
+        }
+        .welcome-card {
+            background: white;
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        /* small nicety for smoother UI */
+        .no-scrollbar::-webkit-scrollbar { display:none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        /* Professional table styling */
+        table {
+            border-collapse: separate;
+            border-spacing: 0;
+        }
+        table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        table tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        table tbody tr:hover {
+            background-color: #f9fafb;
+        }
+        table tbody td {
+            white-space: nowrap;
+        }
+        /* Compact button styling */
+        table button {
+            min-width: 24px;
+            min-height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* Professional Modal Styling */
+        .swal2-popup {
+            border-radius: 12px;
+            padding: 2rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        .swal2-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 1.5rem;
+        }
+        .swal2-html-container {
+            margin: 0;
+            padding: 0;
+        }
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #374151;
+            margin-bottom: 0.5rem;
+        }
+        .form-label .required {
+            color: #ef4444;
+        }
+        .swal2-input,
+        .swal2-select,
+        .swal2-textarea {
+            width: 100%;
+            padding: 0.625rem 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            transition: all 0.2s;
+            margin: 0;
+        }
+        .swal2-input:focus,
+        .swal2-select:focus,
+        .swal2-textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        .swal2-select {
+            background-color: white;
+            cursor: pointer;
+        }
+        .form-help {
+            font-size: 0.75rem;
+            color: #6b7280;
+            margin-top: 0.25rem;
+        }
+        .form-error {
+            font-size: 0.75rem;
+            color: #ef4444;
+            margin-top: 0.25rem;
+        }
+        .swal2-confirm {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 6px;
+            padding: 0.625rem 1.5rem;
+            font-weight: 500;
+        }
+        .swal2-cancel {
+            border-radius: 6px;
+            padding: 0.625rem 1.5rem;
+        }
+        .field-hidden {
+            display: none;
+        }
+        
+        /* ============================================
+           SWEETALERT2 CUSTOM STYLING (Static-like)
+           ============================================ */
+        .swal2-container {
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+        .swal2-popup {
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+        }
+        .swal2-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #1e293b;
+            padding: 16px 20px;
+            margin: 0;
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+            border-radius: 8px 8px 0 0;
+        }
+        .swal2-html-container {
+            margin: 0;
+            padding: 20px;
+        }
+        .swal2-actions {
+            margin: 0;
+            padding: 16px 20px;
+            border-top: 1px solid #e2e8f0;
+            background: #f8fafc;
+            border-radius: 0 0 8px 8px;
+            gap: 10px;
+        }
+        
+        /* ============================================
+           MODAL DESIGN (Seperti contoh.html)
+           ============================================ */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 16px;
+        }
+        .modal-overlay.hidden {
+            display: none;
+        }
+        .modal-content {
+            background: white;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 576px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+        }
+        .modal-header {
+            padding: 20px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            background: white;
+        }
+        .modal-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #0f172a;
+            margin: 0;
+        }
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #64748b;
+            padding: 8px;
+            border-radius: 12px;
+            transition: all 0.15s ease;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .modal-close:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+        .modal-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+        .modal-footer {
+            padding: 20px;
+            border-top: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            background: white;
+        }
+        .btn {
+            height: 40px;
+            padding: 0 16px;
+            border: none;
+            border-radius: 12px;
+            font-weight: 500;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: #0f172a;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #1e293b;
+        }
+        .btn-primary:active {
+            background: #020617;
+        }
+        .btn-secondary {
+            background: transparent;
+            color: #475569;
+            border: none;
+        }
+        .btn-secondary:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+        
+        /* ============================================
+           FORM GROUP STYLING (Seperti Static)
+           ============================================ */
+        .form-group {
+            margin-bottom: 12px;
+        }
+        
+        .form-group label {
+            display: block;
+            font-weight: 500;
+            color: #334155;
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+        
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            font-size: 12px;
+            transition: all 0.15s;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+        
+        .input-full-width {
+            width: 100%;
+        }
+        
+        /* ============================================
+           FORM LAYOUT (Vertical - Seperti contoh.html)
+           ============================================ */
+        .form-table {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            width: 100%;
+        }
+        .form-table-row {
+            display: block;
+        }
+        .form-table-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 500;
+            color: #475569;
+            margin-bottom: 4px;
+        }
+        .form-table-input {
+            width: 100%;
+        }
+        .form-table-input input,
+        .form-table-input select,
+        .form-table-input textarea {
+            width: 100%;
+            height: 40px;
+            padding: 0 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            transition: all 0.15s ease;
+            background: white;
+            color: #0f172a;
+            font-family: inherit;
+            outline: none;
+            box-sizing: border-box;
+        }
+        .form-table-input input:focus,
+        .form-table-input select:focus,
+        .form-table-input textarea:focus {
+            border-color: #94a3b8;
+            box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.1);
+        }
+        .form-table-input textarea {
+            height: auto;
+            padding: 10px 12px;
+            resize: vertical;
+            min-height: 80px;
+        }
+        .form-table-input .help-text {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 4px;
+            line-height: 1.4;
+        }
+        .form-table-input .required {
+            color: #ef4444;
+            margin-left: 2px;
+        }
+        
+        /* Ensure these styles are not overridden by Tailwind */
+        .form-table-input input,
+        .form-table-input select,
+        .form-table-input textarea {
+            box-sizing: border-box !important;
+        }
+        
+        /* Fix for textarea resize */
+        .form-table-input textarea {
+            resize: vertical;
+            font-family: inherit;
+            min-height: 80px;
+        }
+        
+        /* Modern select styling */
+        .form-table-input select {
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2364748b' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 40px;
+        }
+        
+        /* Smooth scrollbar for modal body */
+        .modal-body::-webkit-scrollbar {
+            width: 6px;
+        }
+        .modal-body::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .modal-body::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        .modal-body::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        /* Field hidden utility */
+        .field-hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 flex items-center justify-center p-4">
+    
+    <!-- Auth Check: Redirect to login if not authenticated -->
+    <script>
+        // Check authentication before loading page
+        if (!auth.isAuthenticated()) {
+            console.log('[HR-DASHBOARD] Not authenticated, redirecting to login');
+            window.location.href = '/login.html';
+        } else {
+            console.log('[HR-DASHBOARD] User authenticated:', auth.getUserName());
+        }
+    </script>
+
+    <div class="welcome-card w-full max-w-6xl rounded-2xl border border-zinc-300 shadow-lg p-8 md:p-12">
+        <!-- Header dengan Welcome Minimalis & Navigation -->
+        <div class="flex justify-between items-center mb-6 pb-4 border-b border-zinc-300">
+            <div class="flex items-center gap-3">
+                <h1 class="text-2xl font-semibold text-zinc-900">HR Management</h1>
+                <span class="text-sm text-zinc-400">|</span>
+                <span class="text-sm text-zinc-600" id="welcome-name">Loading...</span>
+                <span class="text-xs text-zinc-500" id="welcome-role">(Loading...)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button 
+                    onclick="window.location.href='/dashboard.html'" 
+                    class="rounded-2xl border border-zinc-300 bg-zinc-900 text-white font-semibold py-2 px-4 hover:bg-zinc-800 transition flex items-center gap-2"
+                    title="Routing Engine - Perencanaan & Optimasi Rute"
+                >
+                    <i class="fas fa-route"></i>
+                    Routing Engine
+                </button>
+                <button 
+                    onclick="window.location.href='/portal.html'" 
+                    id="btn-back-to-portal"
+                    class="hidden rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-700 font-semibold py-2 px-4 hover:bg-zinc-200 transition flex items-center gap-2"
+                    title="Portal - Pilih Aplikasi"
+                >
+                    <i class="fas fa-th-large"></i>
+                    Portal
+                </button>
+                <button 
+                    onclick="auth.logout()" 
+                    class="rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-700 font-semibold py-2 px-4 hover:bg-zinc-200 transition flex items-center gap-2"
+                >
+                    <i class="fas fa-sign-out-alt"></i>
+                    Logout
+                </button>
+            </div>
+        </div>
+
+        <!-- Statistics Overview - HR Relevant -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="rounded-2xl border border-zinc-300 bg-zinc-50 p-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-zinc-600 mb-1">Total Employees</p>
+                        <p class="text-2xl font-semibold text-zinc-900" id="stat-total-employees">-</p>
+                    </div>
+                    <i class="fas fa-users text-2xl text-zinc-400"></i>
+                </div>
+            </div>
+            <div class="rounded-2xl border border-zinc-300 bg-zinc-50 p-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-zinc-600 mb-1">Active Slots</p>
+                        <p class="text-2xl font-semibold text-zinc-900" id="stat-active-slots">-</p>
+                    </div>
+                    <i class="fas fa-user-tag text-2xl text-zinc-400"></i>
+                </div>
+            </div>
+            <div class="rounded-2xl border border-zinc-300 bg-zinc-50 p-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-zinc-600 mb-1">Active Assignments</p>
+                        <p class="text-2xl font-semibold text-zinc-900" id="stat-active-assignments">-</p>
+                    </div>
+                    <i class="fas fa-link text-2xl text-zinc-400"></i>
+                </div>
+            </div>
+            <div class="rounded-2xl border border-zinc-300 bg-zinc-50 p-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-xs text-zinc-600 mb-1">Position History</p>
+                        <p class="text-2xl font-semibold text-zinc-900" id="stat-position-history">-</p>
+                    </div>
+                    <i class="fas fa-history text-2xl text-zinc-400"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- User Management Section (Main Content) -->
+        <div id="user-management-section" class="rounded-2xl border border-zinc-300 bg-zinc-50 p-6 mb-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold text-zinc-900">User Management</h3>
+                <button onclick="hideUserManagement()" class="text-zinc-500 hover:text-zinc-700 rounded-xl p-1 hover:bg-zinc-200">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="border-b border-zinc-300 mb-4">
+                <nav class="flex space-x-4">
+                    <button onclick="switchUserMgmtTab('slots')" id="tab-slots" class="px-4 py-2 text-sm font-semibold text-zinc-900 border-b-2 border-zinc-900">
+                        Slots
+                    </button>
+                    <button onclick="switchUserMgmtTab('employees')" id="tab-employees" class="px-4 py-2 text-sm font-semibold text-zinc-600 hover:text-zinc-900">
+                        Employees
+                    </button>
+                    <button onclick="switchUserMgmtTab('position-history')" id="tab-position-history" class="px-4 py-2 text-sm font-semibold text-zinc-600 hover:text-zinc-900">
+                        Position History
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Slots Tab -->
+            <div id="panel-slots" class="user-mgmt-panel">
+                <div class="flex justify-between items-center mb-4">
+                    <h4 class="text-md font-semibold text-zinc-900">Slots Management</h4>
+                    <div class="flex gap-2">
+                        <button onclick="showUnifiedAssignmentModal()" class="rounded-2xl bg-indigo-600 text-white px-4 py-2 hover:bg-indigo-700 text-sm font-semibold">
+                            <i class="fas fa-user-plus mr-2"></i>Add Assignment
+                        </button>
+                        <button onclick="showCreateSlotModal()" class="rounded-2xl bg-zinc-900 text-white px-4 py-2 hover:bg-zinc-800 text-sm font-semibold">
+                            <i class="fas fa-plus mr-2"></i>Add Slot
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Filters -->
+                <div class="mb-4 flex gap-2 flex-wrap">
+                    <input type="text" id="filter-slot-search" placeholder="Search Slot ID..." 
+                        onkeyup="debounceSearch(() => loadSlots(1, getSlotFilters()))" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm flex-1 min-w-[200px] outline-none focus:ring-2 focus:ring-zinc-300">
+                    <select id="filter-slot-job-title" onchange="loadSlots(1, getSlotFilters())" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300">
+                        <option value="">All Job Titles</option>
+                        <!-- Options will be loaded dynamically from API -->
+                    </select>
+                    <select id="filter-slot-region" onchange="handleSlotRegionChange()" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300">
+                        <option value="">All Regions</option>
+                        <!-- Options will be loaded dynamically from API -->
+                    </select>
+                    <select id="filter-slot-branch" onchange="handleSlotBranchChange()" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300">
+                        <option value="">All Branches</option>
+                        <!-- Options will be loaded dynamically from API -->
+                    </select>
+                    <select id="filter-slot-depo" onchange="loadSlots(1, getSlotFilters())" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300">
+                        <option value="">All Depots</option>
+                        <!-- Options will be loaded dynamically from API -->
+                    </select>
+                    <select id="filter-slot-active" onchange="loadSlots(1, getSlotFilters())" 
+                        class="rounded-2xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-zinc-300">
+                        <option value="">All Status</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+                
+                <div class="overflow-x-auto rounded-2xl border border-zinc-300 bg-white">
+                    <table class="w-full text-xs" style="table-layout: auto;">
+                        <thead class="bg-gray-100 border-b border-gray-200">
+                            <tr>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Region</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Branch</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Depo</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Slot ID</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Div SLS</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Assigned Employee</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Status</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="slots-table-body" class="bg-white divide-y divide-gray-100">
+                            <tr><td colspan="8" class="px-2 py-3 text-center text-gray-500 text-xs">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div id="slots-pagination"></div>
+            </div>
+
+            <!-- Employees Tab -->
+            <div id="panel-employees" class="user-mgmt-panel hidden">
+                <div class="flex justify-between items-center mb-4">
+                    <h4 class="text-md font-semibold text-gray-700">Employees Management</h4>
+                    <div class="flex gap-2">
+                        <button onclick="showMassMigrationModal()" 
+                                id="btn-mass-migration-header"
+                                class="hidden px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-semibold">
+                            <i class="fas fa-users-cog mr-2"></i>Mass Migration
+                        </button>
+                        <button onclick="showCreateEmployeeModal()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-semibold">
+                            <i class="fas fa-plus mr-2"></i>Add Employee
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Filters -->
+                <div class="mb-4 flex gap-2 flex-wrap">
+                    <input type="text" id="filter-emp-search" placeholder="Search NIK or Name..." 
+                        onkeyup="debounceSearch(() => loadEmployees(1, getEmployeeFilters()))" 
+                        class="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[200px]">
+                    <select id="filter-emp-assignment" onchange="loadEmployees(1, getEmployeeFilters())" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                        <option value="">All Assignments</option>
+                        <option value="true">Assigned</option>
+                        <option value="false">Not Assigned</option>
+                    </select>
+                    <select id="filter-emp-auth-status" onchange="loadEmployees(1, getEmployeeFilters())" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                        <option value="">All Auth Status</option>
+                        <option value="migrated">Migrated to Auth</option>
+                        <option value="not_migrated">Not Migrated</option>
+                    </select>
+                    <input type="text" id="filter-emp-cost-centre" placeholder="Cost Centre..." 
+                        onkeyup="debounceSearch(() => loadEmployees(1, getEmployeeFilters()))" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                </div>
+                
+                <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                    <table class="w-full text-xs">
+                        <thead class="bg-gray-100 border-b border-gray-200">
+                            <tr>
+                                <th class="px-2 py-1.5 w-10">
+                                    <input type="checkbox" id="select-all-employees" 
+                                           onchange="toggleSelectAllEmployees()"
+                                           class="cursor-pointer w-4 h-4">
+                                </th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">NIK</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Full Name</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Email</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Phone</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Join Date</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Assigned Slot</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Auth Status</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employees-table-body" class="bg-white divide-y divide-gray-100">
+                            <tr><td colspan="8" class="px-2 py-3 text-center text-gray-500 text-xs">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Batch Actions Bar -->
+                <div id="batch-actions-bar" class="hidden mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <span id="selected-count" class="font-semibold text-blue-800">0</span>
+                            <span class="text-blue-700"> employee(s) selected</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearEmployeeSelection()" 
+                                    class="px-4 py-2 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-100 text-sm">
+                                Clear Selection
+                            </button>
+                            <button onclick="showMassMigrationModal()" 
+                                    id="btn-migrate-selected"
+                                    class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-semibold">
+                                <i class="fas fa-users-cog mr-2"></i>Migrate Selected
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="employees-pagination"></div>
+            </div>
+
+
+            <!-- Position History Tab -->
+            <div id="panel-position-history" class="user-mgmt-panel hidden">
+                <div class="flex justify-between items-center mb-4">
+                    <h4 class="text-md font-semibold text-gray-700">Position History</h4>
+                    <div class="flex gap-2">
+                        <button onclick="showBulkAddPositionHistoryModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-semibold">
+                            <i class="fas fa-layer-group mr-2"></i>Bulk Add
+                        </button>
+                        <button onclick="showCreatePositionHistoryModal()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-semibold">
+                            <i class="fas fa-plus mr-2"></i>Add Position
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Filters -->
+                <div class="mb-4 flex gap-2 flex-wrap">
+                    <input type="text" id="filter-pos-search" placeholder="Search NIK..." 
+                        onkeyup="debounceSearch(() => loadPositionHistory(1, getPositionHistoryFilters()))" 
+                        class="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[200px]">
+                    <select id="filter-pos-job-title" onchange="loadPositionHistory(1, getPositionHistoryFilters())" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                        <option value="">All Job Titles</option>
+                        <!-- Options will be loaded dynamically -->
+                    </select>
+                    <select id="filter-pos-depo" onchange="loadPositionHistory(1, getPositionHistoryFilters())" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                        <option value="">All Depots</option>
+                        <!-- Options will be loaded dynamically -->
+                    </select>
+                    <select id="filter-pos-active" onchange="loadPositionHistory(1, getPositionHistoryFilters())" 
+                        class="px-3 py-2 border rounded-lg text-sm">
+                        <option value="">All Status</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+                
+                <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                    <table class="w-full text-xs" style="table-layout: auto;">
+                        <thead class="bg-gray-100 border-b border-gray-200">
+                            <tr>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">NIK</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Job Title</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Location</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Effective Date</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">End Date</th>
+                                <th class="px-2 py-1.5 text-left font-semibold text-gray-700 whitespace-nowrap">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="position-history-table-body" class="bg-white divide-y divide-gray-100">
+                            <tr><td colspan="6" class="px-2 py-3 text-center text-gray-500 text-xs">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div id="position-history-pagination"></div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="mt-8 text-center text-xs text-zinc-500">
+            JKS Engine v2.5 - Simplified Dashboard
+        </div>
+    </div>
+
+    <!-- Main JavaScript - Extracted to external file for better maintainability -->
+    <script src="hr-dashboard.js"></script>
+    
+    <!-- Keep auth check inline for security -->
+    <!-- All main JavaScript has been moved to hr-dashboard.js -->
+</body>
+</html>
+
+

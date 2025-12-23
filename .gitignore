@@ -1,0 +1,136 @@
+# Environment variables - CRITICAL: Never commit credentials
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+
+# Logs
+logs/
+*.log
+app.log
+*.log.*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Docker
+.dockerignore
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
+*~
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Testing & Development
+test_e2e_helper.py
+quick_test.bat
+quick_test.sh
+*.test.py
+tests/
+
+# Internal Documentation (optional - bisa di-ignore atau dipindah)
+# docs/internal/ - Keep folder structure, but ignore most internal docs
+docs/internal/*.md
+!docs/internal/README.md
+*.internal.md
+ANALISIS_*.md
+DISKUSI_*.md
+KESEPAKATAN_*.md
+RENCANA_*.md
+SOLUSI_*.md
+PENJELASAN_*.md
+RINGKASAN_*.md
+ALASAN_*.md
+DAMPAK_*.md
+KONFLIK_*.md
+KLAFIFIKASI_*.md
+PERBANDINGAN_*.md
+REFERENSI_*.md
+VALIDASI_*.md
+EFFECTIVE_DATE_*.md
+IMPLEMENTASI_*.md
+PANDUAN_STEP*.md
+STEP*.sql
+STEP*.md
+CHECK_*.sql
+CREATE_TABLE_*.sql
+CREATE_VIEW_*.sql
+DROP_*.sql
+FIX_*.sql
+MIGRATION_*.sql
+UPDATE_*.sql
+VALIDATE_*.sql
+VIEW_*.sql
+RECREATE_*.sql
+URUTAN_*.sql
+RESET_*.md
+REQUIREMENT_*.md
+
+# Keep important docs
+!README.md
+!PANDUAN_E2E_TESTING.md
+!PANDUAN_TEST_E2E_PRAKTIS.md
+!QUICK_START_TESTING.md
+!TEST_LOGIN_STEP_BY_STEP.md
+

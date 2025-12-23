@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NabatiCuan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body {
+            background: #fafafa;
+            min-height: 100vh;
+        }
+        .login-card {
+            background: white;
+            border: 1px solid #d4d4d8;
+        }
+        .input-field {
+            transition: all 0.15s ease;
+        }
+        .input-field:focus {
+            border-color: #a1a1aa;
+            box-shadow: 0 0 0 3px rgba(161, 161, 170, 0.1);
+        }
+        .btn-login {
+            transition: all 0.15s ease;
+        }
+        .btn-login:hover {
+            background: #18181b;
+        }
+        .loader {
+            border: 3px solid #f4f4f5;
+            border-top: 3px solid #18181b;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 flex items-center justify-center p-4">
+    <div class="login-card w-full max-w-md rounded-2xl border border-zinc-300 shadow-lg p-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-zinc-900 rounded-xl mb-4">
+                <div class="text-white font-bold text-xl">JK</div>
+            </div>
+            <h1 class="text-3xl font-semibold text-zinc-900 mb-2">JKS ENGINE</h1>
+            <p class="text-zinc-600">Management Dashboard</p>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="space-y-4" novalidate>
+            <!-- User Input (Email atau Login Code) -->
+            <div>
+                <label for="userInput" class="block text-xs font-semibold text-zinc-500 mb-2">
+                    👤 Email atau Login Code
+                </label>
+                <input 
+                    type="text" 
+                    id="userInput" 
+                    name="userInput" 
+                    placeholder="Contoh: spv.bdg.a@company.com atau SPV-BDG-A"
+                    class="input-field w-full rounded-2xl border border-zinc-300 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-zinc-300"
+                />
+                <p class="mt-1 text-xs text-zinc-500">
+                    Masukkan email atau login code Anda
+                </p>
+            </div>
+
+            <!-- Password Input -->
+            <div>
+                <label for="password" class="block text-xs font-semibold text-zinc-500 mb-2">
+                    🔒 Password
+                </label>
+                <input 
+                    type="password" 
+                    id="password" 
+                    name="password" 
+                    placeholder="Masukkan password"
+                    class="input-field w-full rounded-2xl border border-zinc-300 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-zinc-300"
+                />
+            </div>
+
+            <!-- Remember Me Checkbox -->
+            <div class="flex items-center">
+                <input 
+                    type="checkbox" 
+                    id="rememberMe" 
+                    name="rememberMe"
+                    class="w-4 h-4 text-zinc-900 border-zinc-300 rounded focus:ring-zinc-200"
+                />
+                <label for="rememberMe" class="ml-2 block text-sm text-zinc-700">
+                    Ingat saya
+                </label>
+            </div>
+
+            <!-- Login Button -->
+            <button 
+                type="submit" 
+                id="loginButton"
+                class="btn-login w-full rounded-2xl bg-zinc-900 text-white font-semibold py-3 focus:outline-none focus:ring-2 focus:ring-zinc-200 focus:ring-offset-2"
+            >
+                <span id="buttonText">Login</span>
+                <div id="buttonLoader" class="loader mx-auto hidden"></div>
+            </button>
+        </form>
+
+        <!-- Info Text -->
+        <div class="mt-6 text-center">
+            <p class="text-sm text-zinc-600">
+                ℹ️ Untuk akses salesman, gunakan aplikasi mobile
+            </p>
+        </div>
+
+        <!-- Footer -->
+        <div class="mt-8 text-center text-xs text-zinc-500">
+            JKS Engine v2.5 - Simplified Login System
+        </div>
+    </div>
+
+    <script>
+        // Configuration - Use same API_URL as utils.js for consistency
+        const API_BASE_URL = (() => {
+            if (window.location.protocol === 'file:') {
+                console.warn('[API] Running from file:// protocol. Using localhost:8000 as fallback.');
+                return 'http://localhost:8000';
+            }
+            return window.location.origin;
+        })();
+        
+        console.log('[LOGIN] Using backend URL:', API_BASE_URL);
+
+        // DOM Elements
+        const loginForm = document.getElementById('loginForm');
+        const loginButton = document.getElementById('loginButton');
+        const buttonText = document.getElementById('buttonText');
+        const buttonLoader = document.getElementById('buttonLoader');
+
+        // ========================================
+        // INITIALIZATION
+        // ========================================
+
+        // Check if already logged in (with token validation)
+        // Don't auto-redirect - let user choose to login or go to dashboard
+        // If they have valid token, they can access dashboard directly via URL
+
+        // ========================================
+        // LOGIN FORM SUBMIT
+        // ========================================
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Get form values
+            const user_input = document.getElementById('userInput').value.trim();
+            const password = document.getElementById('password').value;
+            const rememberMe = document.getElementById('rememberMe').checked;
+
+            // Validate
+            if (!user_input || !password) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Form Tidak Lengkap',
+                    text: 'Mohon isi email/login code dan password.',
+                    confirmButtonColor: '#18181b'
+                });
+                return;
+            }
+
+            // Show loading state
+            setLoadingState(true);
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        user_input: user_input,
+                        password: password
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || 'Login gagal');
+                }
+
+                // Login successful
+                console.log('Login successful:', data);
+
+                // Store token and user profile
+                localStorage.setItem('auth_token', data.access_token);
+                localStorage.setItem('user_profile', JSON.stringify(data.user));
+
+                // Store remember me preference
+                if (rememberMe) {
+                    localStorage.setItem('remember_user_input', user_input);
+                } else {
+                    localStorage.removeItem('remember_user_input');
+                }
+
+                // Show success message
+                await Swal.fire({
+                    icon: 'success',
+                    title: 'Login Berhasil',
+                    text: `Selamat datang, ${data.user.full_name}!`,
+                    timer: 1500,
+                    showConfirmButton: false
+                });
+
+                // Always redirect to portal (consistent entry point)
+                // Portal will handle auto-redirect if single app
+                    window.location.href = '/portal.html';
+
+            } catch (error) {
+                console.error('Login error:', error);
+                setLoadingState(false);
+
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Login Gagal',
+                    text: error.message || 'Terjadi kesalahan saat login. Coba lagi.',
+                    confirmButtonColor: '#18181b'
+                });
+            }
+        });
+
+        // ========================================
+        // HELPER FUNCTIONS
+        // ========================================
+
+        function setLoadingState(loading) {
+            if (loading) {
+                loginButton.disabled = true;
+                buttonText.classList.add('hidden');
+                buttonLoader.classList.remove('hidden');
+            } else {
+                loginButton.disabled = false;
+                buttonText.classList.remove('hidden');
+                buttonLoader.classList.add('hidden');
+            }
+        }
+
+        // Auto-fill user input if remembered
+        const rememberedUserInput = localStorage.getItem('remember_user_input');
+        if (rememberedUserInput) {
+            document.getElementById('userInput').value = rememberedUserInput;
+            document.getElementById('rememberMe').checked = true;
+        }
+    </script>
+</body>
+</html>
+

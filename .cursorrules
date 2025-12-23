@@ -1,0 +1,6 @@
+# ATURAN UTAMA (Constitution)
+1. SECURITY FIRST: Jangan pernah menulis password/API key langsung di kode (Hardcode). Gunakan file `.env`.
+2. ROBUSTNESS: Setiap fungsi yang berhubungan dengan Database atau Hitungan Rumit WAJIB menggunakan blok `try-except` (Fallback). Jangan biarkan aplikasi crash diam-diam.
+3. LOGGING: Jika terjadi error, catat errornya di `app.log`, jangan cuma `print()` ke layar.
+4. MODULAR: Jangan menumpuk fungsi, pecahkan sesuai relevansi
+5. TYPE HINTING: Karena saya awam, semua variabel Python wajib diberi tipe datanya (misal: `def hitung(a: int) -> int:`).
