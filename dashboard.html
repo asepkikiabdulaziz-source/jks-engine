@@ -339,6 +339,13 @@
                                 Silakan pilih Depo di langkah 1 untuk memuat Team Types.
                             </div>
                         </div>
+                        
+                        <!-- Generate Route Button - Dipindahkan ke sini -->
+                        <div class="flex justify-end mt-6 pt-6 border-t border-zinc-300">
+                            <button onclick="runEngine()" id="btn-generate" class="rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white px-6 py-2.5 font-semibold text-sm transition flex items-center gap-2 opacity-50 cursor-not-allowed" disabled>
+                                <i class="fas fa-bolt text-yellow-400 text-xs"></i> GENERATE RUTE
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Container 1: Lokasi & Data Toko -->
@@ -461,12 +468,6 @@
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-
-                    <div class="flex justify-end pb-20">
-                        <button onclick="runEngine()" id="btn-generate" class="rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white px-6 py-2.5 font-semibold text-sm transition flex items-center gap-2 opacity-50 cursor-not-allowed" disabled>
-                            <i class="fas fa-bolt text-yellow-400 text-xs"></i> GENERATE RUTE
-                        </button>
                     </div>
                 </div>
             </section>
@@ -613,7 +614,7 @@
                             <div class="flex items-center gap-3">
                                 <button onclick="event.stopPropagation(); finalizeRoutes()" 
                                         id="btn-finalize-routes" 
-                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5" style="display: none !important;" disabled>
                                     <i class="fas fa-bolt text-xs"></i> OPTIMALKAN URUTAN
                                 </button>
                                 <button onclick="event.stopPropagation(); openAssignSalesmanModal()" 
@@ -746,17 +747,17 @@
                         
                         <div class="border-l h-8 mx-1"></div>
                         
-                        <!-- Boundary Toggle (Disabled by default) -->
-                        <label class="flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer hover:text-blue-600 transition">
-                            <input type="checkbox" id="show_boundaries" onchange="toggleBoundaries()" class="w-3.5 h-3.5 text-red-600 rounded focus:ring-red-500">
+                        <!-- Boundary Toggle (Disabled by default) - DISABLED -->
+                        <label class="hidden flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer hover:text-blue-600 transition">
+                            <input type="checkbox" id="show_boundaries" onchange="toggleBoundaries()" class="w-3.5 h-3.5 text-red-600 rounded focus:ring-red-500" disabled>
                             <span>Batas Kelurahan</span>
                         </label>
                         
-                        <div class="border-l h-8 mx-1"></div>
+                        <div class="border-l h-8 mx-1 hidden"></div>
                         
-                        <!-- Gap Analysis Mode Toggle -->
-                        <label class="flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer hover:text-orange-600 transition">
-                            <input type="checkbox" id="gap_analysis_mode" onchange="toggleGapAnalysisMode()" class="w-3.5 h-3.5 text-orange-600 rounded focus:ring-orange-500">
+                        <!-- Gap Analysis Mode Toggle - DISABLED -->
+                        <label class="hidden flex items-center gap-1.5 text-xs font-medium text-gray-600 cursor-pointer hover:text-orange-600 transition">
+                            <input type="checkbox" id="gap_analysis_mode" onchange="toggleGapAnalysisMode()" class="w-3.5 h-3.5 text-orange-600 rounded focus:ring-orange-500" disabled>
                             <span>Mode Analisa Gap</span>
                         </label>
                         
@@ -794,7 +795,7 @@
                             <div class="flex items-center gap-2">
                                 <button onclick="event.stopPropagation(); finalizeRoutes()" 
                                         id="btn-matrix-finalize-routes" 
-                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5" style="display: none !important;" disabled>
                                     <i class="fas fa-bolt text-xs"></i> OPTIMALKAN URUTAN
                                 </button>
                                 <button onclick="event.stopPropagation(); openAssignSalesmanModal()" 
@@ -851,7 +852,7 @@
                             <div class="flex items-center gap-2">
                                 <button onclick="event.stopPropagation(); finalizeRoutes()" 
                                         id="btn-bulk-finalize-routes" 
-                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                        class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5" style="display: none !important;" disabled>
                                     <i class="fas fa-bolt text-xs"></i> OPTIMALKAN URUTAN
                                 </button>
                                 <button onclick="event.stopPropagation(); openAssignSalesmanModal()" 

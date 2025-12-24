@@ -81,6 +81,14 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 - **[SYSTEM_AUDIT_REPORT.md](documents/SYSTEM_AUDIT_REPORT.md)** - Laporan audit sistem lengkap
 - **[SYSTEM_SUMMARY.md](documents/SYSTEM_SUMMARY.md)** - Ringkasan cepat sistem untuk developer
 
+### Testing Documentation
+- **[PANDUAN_E2E_TESTING_USER_PERSPECTIVE.md](PANDUAN_E2E_TESTING_USER_PERSPECTIVE.md)** ⭐ **NEW** - Panduan E2E testing dari sudut pandang user (untuk tester non-teknis)
+- **[CHECKLIST_E2E_TESTING_USER.md](CHECKLIST_E2E_TESTING_USER.md)** ⭐ **NEW** - Checklist cepat untuk testing (bisa dicetak)
+- **[QUICK_REFERENCE_E2E_TESTING.md](QUICK_REFERENCE_E2E_TESTING.md)** ⭐ **NEW** - Quick reference ringkas untuk testing
+- **[PANDUAN_E2E_TESTING.md](PANDUAN_E2E_TESTING.md)** - Panduan lengkap E2E testing dengan detail teknis
+- **[PANDUAN_TEST_E2E_PRAKTIS.md](PANDUAN_TEST_E2E_PRAKTIS.md)** - Panduan praktis step-by-step testing
+- **[QUICK_START_E2E_TESTING.md](QUICK_START_E2E_TESTING.md)** - Quick start guide untuk testing
+
 ## 🎯 Key Features
 
 ### 1. Intelligent Route Planning
