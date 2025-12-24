@@ -14,6 +14,7 @@ Features:
 from datetime import datetime, timedelta
 from typing import Optional, List
 import os
+import traceback
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -40,7 +41,14 @@ ACCESS_TOKEN_EXPIRE_HOURS = 8
 RBAC_ENABLED = os.getenv("RBAC_ENABLED", "false").lower() == "true"
 
 # Password Hashing
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Configure CryptContext dengan opsi untuk menghindari bug detection issue
+# Note: Warning tentang bcrypt version adalah known issue dan tidak mempengaruhi fungsionalitas
+try:
+    pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+except Exception as e:
+    # Fallback jika ada masalah dengan initialization
+    logger.warning(f"Error initializing CryptContext: {e}, using default config")
+    pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Security for Bearer Token
 security = HTTPBearer()
@@ -105,8 +113,61 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         True if password matches, False otherwise
     """
     try:
+        # Bcrypt has 72 byte limit, truncate if necessary (safety check)
+        password_bytes = plain_password.encode('utf-8')
+        if len(password_bytes) > 72:
+            # Truncate to 72 bytes (not characters, but bytes)
+            truncated_bytes = password_bytes[:72]
+            plain_password = truncated_bytes.decode('utf-8', errors='ignore')
+        
         return pwd_context.verify(plain_password, hashed_password)
+    except ValueError as e:
+        error_msg = str(e)
+        # Handle bcrypt-specific errors
+        if "password cannot be longer than 72 bytes" in error_msg:
+            # This should not happen after truncation, but handle it anyway
+            logger.warning(f"[AUTH] Password too long, attempting truncation: {len(plain_password)} chars")
+            try:
+                # Truncate to 70 characters as safety margin
+                truncated = plain_password[:70]
+                return pwd_context.verify(truncated, hashed_password)
+            except Exception as trunc_err:
+                logger.error(f"[AUTH] Password verification failed even after truncation: {trunc_err}")
+                return False
+        logger.error(f"[AUTH] Password verification ValueError: {e}", exc_info=True)
+        return False
     except Exception as e:
+        # Ignore errors from passlib bug detection (these are not critical)
+        error_msg = str(e)
+        
+        # Check if this is passlib's internal bug detection
+        # Passlib's bug detection uses a long password (>72 bytes) which triggers this error
+        # We can detect this by checking the stack trace for passlib's internal methods
+        is_passlib_bug_detection = False
+        if "password cannot be longer than 72 bytes" in error_msg:
+            try:
+                # Get the actual traceback content
+                tb_lines = traceback.format_exception(type(e), e, e.__traceback__)
+                tb_str = "".join(tb_lines)
+                
+                # Check if error originates from passlib's internal bug detection
+                # Passlib's bug detection typically involves methods like 'detect_wrap_bug'
+                # or occurs during CryptContext initialization/verification
+                if "detect_wrap_bug" in tb_str or "passlib" in tb_str.lower():
+                    is_passlib_bug_detection = True
+            except Exception:
+                # If we can't parse traceback, assume it's not passlib bug detection
+                pass
+        
+        if is_passlib_bug_detection:
+            # This is from passlib's internal bug detection, not from user password
+            # Try verification again (it should work for actual user passwords)
+            try:
+                return pwd_context.verify(plain_password, hashed_password)
+            except Exception:
+                logger.error(f"[AUTH] Password verification error (retry failed): {e}", exc_info=True)
+                return False
+        
         logger.error(f"[AUTH] Password verification error: {e}", exc_info=True)
         return False
 

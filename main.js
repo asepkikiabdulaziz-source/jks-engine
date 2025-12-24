@@ -228,6 +228,13 @@ function switchTab(id) {
             if (map) map.invalidateSize();
         }, 100); 
         
+        // Load plans list if depo is selected
+        if (currentDepoId) {
+            loadPlansList(currentDepoId).catch(err => {
+                console.error('Error loading plans list in map view:', err);
+            });
+        }
+        
         // Check if detail panel should be visible
         const detailPanel = document.getElementById('plan-detail-panel');
         if (detailPanel && currentPlanId && globalData.length > 0) {
@@ -567,9 +574,17 @@ async function onDepoChange(depoIdOverride = null) {
 }
 
 async function loadPlansList(depoId) {
+    if (!depoId) {
+        console.warn('[loadPlansList] No depoId provided, skipping');
+        return;
+    }
+    
     try {
+        console.log(`[loadPlansList] Loading plans for depo: ${depoId}`);
         const res = await authenticatedFetch(`${API_URL}/api/plans?depo_id=${depoId}`);
         const json = await res.json();
+        
+        console.log(`[loadPlansList] API response:`, { ok: res.ok, plansCount: json.plans?.length || 0 });
         
         // Update all plan selectors (map, matrix, bulk)
         const selectors = [
@@ -578,8 +593,11 @@ async function loadPlansList(depoId) {
             document.getElementById('bulk_plan_selector')      // Bulk view
         ];
         
-        selectors.forEach(selector => {
-            if (!selector) return;
+        selectors.forEach((selector, index) => {
+            if (!selector) {
+                console.warn(`[loadPlansList] Selector ${index} not found`);
+                return;
+            }
             
             // All view selectors use same empty text
             const emptyText = '-- No Plan Loaded --';
@@ -590,20 +608,35 @@ async function loadPlansList(depoId) {
                 // Filter out archived plans (defense in depth - backend should already filter)
                 const activePlans = json.plans.filter(p => p.status !== 'archived');
                 
+                console.log(`[loadPlansList] Active plans (non-archived): ${activePlans.length}`);
+                
                 // Group by status
                 const drafts = activePlans.filter(p => p.status === 'draft');
                 const submitted = activePlans.filter(p => p.status === 'submitted');
+                const optimized = activePlans.filter(p => p.status === 'optimized');
                 
                 // Add drafts group
                 if (drafts.length > 0) {
                     const draftGroup = document.createElement('optgroup');
                     draftGroup.label = '📝 DRAFTS';
                     drafts.forEach(p => {
-                        const optionText = `${p.plan_name} (${p.teams.length} teams, ${p.store_count} toko)`;
+                        const optionText = `${p.plan_name} (${p.teams?.length || 0} teams, ${p.store_count || 0} toko)`;
                         const option = new Option(optionText, p.id);
                         draftGroup.appendChild(option);
                     });
                     selector.appendChild(draftGroup);
+                }
+                
+                // Add optimized group
+                if (optimized.length > 0) {
+                    const optimizedGroup = document.createElement('optgroup');
+                    optimizedGroup.label = '⚡ OPTIMIZED';
+                    optimized.forEach(p => {
+                        const optionText = `${p.plan_name} (${p.teams?.length || 0} teams, ${p.store_count || 0} toko)`;
+                        const option = new Option(optionText, p.id);
+                        optimizedGroup.appendChild(option);
+                    });
+                    selector.appendChild(optimizedGroup);
                 }
                 
                 // Add submitted group
@@ -617,12 +650,16 @@ async function loadPlansList(depoId) {
                     });
                     selector.appendChild(submittedGroup);
                 }
+                
+                console.log(`[loadPlansList] Populated selector ${index} with ${drafts.length} drafts, ${optimized.length} optimized, ${submitted.length} submitted`);
+            } else {
+                console.log(`[loadPlansList] No plans found or API error`);
             }
         });
         
         console.log(`✅ Loaded ${json.plans?.length || 0} plans for all selectors`);
     } catch (err) {
-        console.error('Error loading plans list:', err);
+        console.error('[loadPlansList] Error loading plans list:', err);
     }
 }
 
@@ -856,6 +893,8 @@ function showDetailPanel(planData) {
         // Get all buttons from all 3 views (Map, Matrix, Bulk)
         // MAP VIEW buttons
         const mapFinalizeBtn = document.getElementById('btn-finalize-routes');
+        const mapAddStoreBtn = document.getElementById('btn-add-store');
+        const mapBulkBtn = document.getElementById('btn-bulk-adjustment');
         const mapAssignBtn = document.getElementById('btn-assign-salesman');
         const mapSubmitBtn = document.getElementById('btn-submit-plan');
         
@@ -874,6 +913,8 @@ function showDetailPanel(planData) {
         
         // LOGIKA VISIBILITY - KONSISTEN DI SEMUA VIEW:
         // - Submit button: Muncul di Map, Matrix, Bulk untuk plan DRAFT (di detail panel masing-masing)
+        // - Add Store button: Muncul di Map view untuk plan DRAFT atau OPTIMIZED (belum submitted)
+        // - Bulk Adjustment button: Muncul di Map view untuk plan DRAFT atau OPTIMIZED (belum submitted)
         // - Assignment button: HANYA muncul di Map view untuk plan SUBMITTED
         // - Finalize button: Muncul di Map, Matrix, Bulk untuk plan OPTIMIZED atau SUBMITTED
         // - Global info bar: TIDAK ada submit button (untuk menghindari double)
@@ -890,6 +931,10 @@ function showDetailPanel(planData) {
             if (mapFinalizeBtn) mapFinalizeBtn.classList.remove('hidden');
             if (matrixFinalizeBtn) matrixFinalizeBtn.classList.remove('hidden');
             if (bulkFinalizeBtn) bulkFinalizeBtn.classList.remove('hidden');
+            
+            // Sembunyikan add store dan bulk adjustment button - plan sudah submitted, tidak bisa di-edit
+            if (mapAddStoreBtn) mapAddStoreBtn.classList.add('hidden');
+            if (mapBulkBtn) mapBulkBtn.classList.add('hidden');
             
             // Tampilkan assignment button HANYA di Map view untuk plan submitted
             if (mapAssignBtn) mapAssignBtn.classList.remove('hidden');
@@ -909,6 +954,10 @@ function showDetailPanel(planData) {
             if (matrixFinalizeBtn) matrixFinalizeBtn.classList.remove('hidden');
             if (bulkFinalizeBtn) bulkFinalizeBtn.classList.remove('hidden');
             
+            // Tampilkan add store dan bulk adjustment button - plan optimized masih bisa di-adjust
+            if (mapAddStoreBtn) mapAddStoreBtn.classList.remove('hidden');
+            if (mapBulkBtn) mapBulkBtn.classList.remove('hidden');
+            
             // Sembunyikan assignment button - hanya untuk submitted
             if (mapAssignBtn) mapAssignBtn.classList.add('hidden');
             if (matrixAssignBtn) matrixAssignBtn.classList.add('hidden');
@@ -927,6 +976,10 @@ function showDetailPanel(planData) {
             if (mapFinalizeBtn) mapFinalizeBtn.classList.remove('hidden');
             if (matrixFinalizeBtn) matrixFinalizeBtn.classList.remove('hidden');
             if (bulkFinalizeBtn) bulkFinalizeBtn.classList.remove('hidden');
+            
+            // Tampilkan add store dan bulk adjustment button - plan draft bisa di-adjust
+            if (mapAddStoreBtn) mapAddStoreBtn.classList.remove('hidden');
+            if (mapBulkBtn) mapBulkBtn.classList.remove('hidden');
             
             // Sembunyikan assignment button - hanya untuk submitted
             if (mapAssignBtn) mapAssignBtn.classList.add('hidden');
@@ -2714,8 +2767,8 @@ function showKecamatanDetail(kota, kecamatan, index) {
     stores.forEach(store => {
         tableHTML += `
             <tr class="hover:bg-slate-50">
-                <td class="border px-2 py-2 font-mono text-xs">${store.customer_code || '-'}</td>
-                <td class="border px-2 py-2">${store.customer_name || '-'}</td>
+                <td class="border px-2 py-2 font-mono text-xs">${escapeHtml(store.customer_code || '-')}</td>
+                <td class="border px-2 py-2">${escapeHtml(store.customer_name || '-')}</td>
                 <td class="border px-2 py-2 text-center font-mono text-xs">${store.latitude?.toFixed(4) || '-'}</td>
                 <td class="border px-2 py-2 text-center font-mono text-xs">${store.longitude?.toFixed(4) || '-'}</td>
                 <td class="border px-2 py-2">${store.div_sls || '-'}</td>
@@ -2849,8 +2902,8 @@ function showStagingPreview(data) {
             return `
                 <tr class="${rowClass}">
                     <td class="border px-2 py-2">${statusBadge}</td>
-                    <td class="border px-2 py-2 font-mono">${row.customer_code || '-'}</td>
-                    <td class="border px-2 py-2">${row.customer_name || '-'}</td>
+                    <td class="border px-2 py-2 font-mono">${escapeHtml(row.customer_code || '-')}</td>
+                    <td class="border px-2 py-2">${escapeHtml(row.customer_name || '-')}</td>
                     <td class="border px-2 py-2 text-center font-mono text-xs">${row.latitude?.toFixed(4) || '-'}</td>
                     <td class="border px-2 py-2 text-center font-mono text-xs">${row.longitude?.toFixed(4) || '-'}</td>
                     <td class="border px-2 py-2">${row.div_sls || '-'}</td>
@@ -3337,11 +3390,11 @@ function openAdjustmentModal(customerCode) {
 
     const modalHtml = `
         <div class="flex justify-between items-center border-b pb-3 mb-4">
-            <h3 class="text-lg font-bold text-slate-800">Adjustment: ${toko.customer_name}</h3>
+            <h3 class="text-lg font-bold text-slate-800">Adjustment: ${escapeHtml(toko.customer_name || '')}</h3>
             <button onclick="closeAdjustmentModal()" class="text-gray-400 hover:text-red-500"><i class="fas fa-times"></i></button>
         </div>
         <form id="adjustment-form" onsubmit="submitAdjustment(event)">
-            <input type="hidden" name="customer_code" value="${customerCode}">
+            <input type="hidden" name="customer_code" value="${escapeHtml(customerCode)}">
             <div class="space-y-4">
                 <div><label class="block text-xs font-bold text-gray-500 mb-1">PINDAH KE SALES</label><select name="target_sales" class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${salesOptions}</select></div>
                 <div><label class="block text-xs font-bold text-gray-500 mb-1">PINDAH KE HARI</label><select name="target_day" class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${dayOptions}</select></div>
@@ -3360,6 +3413,939 @@ function closeAdjustmentModal() {
     modal.classList.add('hidden');
     modal.style.display = 'none';
     document.getElementById('adjustment-modal-content').innerHTML = '';
+}
+
+// =======================================================
+// --- ADD STORE FUNCTIONS ------------------------------
+// =======================================================
+
+async function openAddStoreModal() {
+    if (!globalData || !globalData.length) {
+        return Swal.fire('Info', 'Load plan terlebih dahulu untuk menambahkan toko.', 'info');
+    }
+    
+    const planId = globalData[0].plan_id;
+    if (!planId) {
+        return Swal.fire('Error', 'Plan ID tidak ditemukan.', 'error');
+    }
+    
+    // Get unique sales for dropdown
+    const uniqueSales = Array.from(new Set(globalData.map(r => r.Sales_Name))).sort();
+    let salesOptions = '';
+    uniqueSales.forEach(fullName => {
+        const cleanName = getCleanSalesName(fullName);
+        salesOptions += `<option value="${fullName}">${cleanName}</option>`;
+    });
+    
+    const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    let dayOptions = '';
+    days.forEach(d => {
+        dayOptions += `<option value="${d}">${d}</option>`;
+    });
+    
+    const modalContent = `
+        <div class="p-6">
+            <div class="flex justify-between items-center border-b pb-4 mb-6">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-plus-circle text-green-600"></i> Tambah Toko ke Plan
+                    </h3>
+                    <p class="text-xs text-gray-500 mt-1">Cari toko dari master_stores yang belum ada di plan</p>
+                </div>
+                <button onclick="closeAddStoreModal()" class="text-gray-400 hover:text-red-500 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="add-store-form" onsubmit="submitAddStore(event)">
+                <input type="hidden" name="plan_id" value="${planId}">
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">CARI TOKO</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="store-search-input" 
+                                placeholder="Masukkan customer code atau nama toko..." 
+                                class="flex-1 p-2 border rounded bg-white text-sm"
+                                onkeyup="searchStoresForAdd(event)">
+                            <button type="button" onclick="searchStoresForAdd()" 
+                                class="px-4 py-2 bg-blue-600 text-white rounded text-sm font-bold hover:bg-blue-700">
+                                <i class="fas fa-search"></i> Cari
+                            </button>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1">Toko yang sudah ada di plan tidak akan muncul</p>
+                    </div>
+                    
+                    <div id="store-search-results" class="max-h-60 overflow-y-auto border rounded p-2 bg-gray-50">
+                        <p class="text-xs text-gray-500 text-center py-4">Masukkan keyword untuk mencari toko...</p>
+                    </div>
+                    
+                    <div id="selected-store-info" class="hidden p-4 bg-blue-50 border border-blue-200 rounded">
+                        <p class="text-sm font-bold text-blue-800 mb-2">Toko Terpilih:</p>
+                        <div id="selected-store-details" class="text-xs text-blue-700"></div>
+                    </div>
+                    
+                    <div class="border-t pt-4 space-y-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">ASSIGN KE SALES</label>
+                            <select name="target_sales" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">
+                                <option value="">-- Pilih Sales --</option>
+                                ${salesOptions}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">ASSIGN KE HARI</label>
+                            <select name="target_day" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">
+                                <option value="">-- Pilih Hari --</option>
+                                ${dayOptions}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">ASSIGN KE PEKAN</label>
+                            <select name="target_pekan" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">
+                                <option value="">-- Pilih Pekan --</option>
+                                <option value="weekly">Weekly (Ganjil & Genap)</option>
+                                <option value="ganjil">Ganjil</option>
+                                <option value="genap">Genap</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 flex justify-end gap-3 border-t pt-4">
+                        <button type="button" onclick="closeAddStoreModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded text-sm font-bold">
+                            Batal
+                        </button>
+                        <button type="submit" id="btn-submit-add-store" disabled
+                            class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded text-sm font-bold shadow disabled:bg-gray-300 disabled:cursor-not-allowed">
+                            <i class="fas fa-plus mr-1.5"></i> Tambah ke Plan
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    `;
+    
+    document.getElementById('add-store-modal-content').innerHTML = modalContent;
+    
+    // Show modal
+    const modal = document.getElementById('add-store-modal');
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+    
+    // Store selected customer_code globally
+    window.selectedStoreForAdd = null;
+}
+
+function closeAddStoreModal() {
+    const modal = document.getElementById('add-store-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+    }
+    const content = document.getElementById('add-store-modal-content');
+    if (content) {
+        content.innerHTML = '';
+    }
+    window.selectedStoreForAdd = null;
+}
+
+async function searchStoresForAdd(event) {
+    if (event && event.key !== 'Enter' && event.type === 'keyup') {
+        return; // Only search on Enter or button click
+    }
+    
+    const searchInput = document.getElementById('store-search-input');
+    const searchTerm = searchInput?.value?.trim() || '';
+    const resultsDiv = document.getElementById('store-search-results');
+    
+    if (!searchTerm || searchTerm.length < 2) {
+        resultsDiv.innerHTML = '<p class="text-xs text-gray-500 text-center py-4">Masukkan minimal 2 karakter untuk mencari...</p>';
+        return;
+    }
+    
+    if (!globalData || !globalData.length) {
+        resultsDiv.innerHTML = '<p class="text-xs text-red-500 text-center py-4">Plan belum dimuat</p>';
+        return;
+    }
+    
+    const planId = globalData[0].plan_id;
+    const depoId = currentDepoId;
+    
+    if (!planId || !depoId) {
+        resultsDiv.innerHTML = '<p class="text-xs text-red-500 text-center py-4">Plan atau Depo tidak ditemukan</p>';
+        return;
+    }
+    
+    try {
+        resultsDiv.innerHTML = '<p class="text-xs text-gray-500 text-center py-4"><i class="fas fa-spinner fa-spin"></i> Mencari toko...</p>';
+        
+        const res = await authenticatedFetch(
+            `${API_URL}/api/search-stores-not-in-plan?plan_id=${planId}&depo_id=${depoId}&search=${encodeURIComponent(searchTerm)}&limit=50`
+        );
+        const json = await res.json();
+        
+        if (!res.ok) {
+            throw new Error(json.detail || 'Gagal mencari toko');
+        }
+        
+        const stores = json.stores || [];
+        
+        if (stores.length === 0) {
+            resultsDiv.innerHTML = '<p class="text-xs text-gray-500 text-center py-4">Toko tidak ditemukan atau sudah ada di plan</p>';
+            return;
+        }
+        
+        let html = '<div class="space-y-2">';
+        stores.forEach(store => {
+            const invalidBadge = store.has_invalid_coords 
+                ? '<span class="text-xs text-yellow-600 bg-yellow-100 px-2 py-0.5 rounded"><i class="fas fa-exclamation-triangle"></i> Koordinat invalid</span>'
+                : '';
+            html += `
+                <div onclick="selectStoreForAdd(${JSON.stringify(store.customer_code)}, ${JSON.stringify(store.customer_name)}, ${store.has_invalid_coords})" 
+                    class="p-3 border rounded cursor-pointer hover:bg-blue-50 transition">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="font-bold text-sm text-slate-800">${escapeHtml(store.customer_code || '')}</p>
+                            <p class="text-xs text-gray-600">${escapeHtml(store.customer_name || '')}</p>
+                            <p class="text-xs text-gray-500 mt-1">${escapeHtml(store.kelurahan || '')} - ${escapeHtml(store.kecamatan || '')}</p>
+                        </div>
+                        ${invalidBadge}
+                    </div>
+                </div>
+            `;
+        });
+        html += '</div>';
+        resultsDiv.innerHTML = html;
+        
+    } catch (err) {
+        resultsDiv.innerHTML = `<p class="text-xs text-red-500 text-center py-4">Error: ${err.message}</p>`;
+    }
+}
+
+function selectStoreForAdd(customerCode, customerName, hasInvalidCoords) {
+    window.selectedStoreForAdd = customerCode;
+    
+    const infoDiv = document.getElementById('selected-store-info');
+    const detailsDiv = document.getElementById('selected-store-details');
+    const submitBtn = document.getElementById('btn-submit-add-store');
+    
+    if (hasInvalidCoords) {
+        detailsDiv.innerHTML = `
+            <p><strong>${customerCode}</strong> - ${customerName}</p>
+            <p class="text-yellow-700 mt-1">
+                <i class="fas fa-exclamation-triangle"></i> 
+                <strong>Warning:</strong> Koordinat invalid. Toko akan ditambahkan tapi tidak muncul di peta sampai koordinat diperbaiki.
+            </p>
+        `;
+    } else {
+        detailsDiv.innerHTML = `<p><strong>${customerCode}</strong> - ${customerName}</p>`;
+    }
+    
+    infoDiv.classList.remove('hidden');
+    submitBtn.disabled = false;
+    
+    // Add hidden input for customer_code
+    const form = document.getElementById('add-store-form');
+    let hiddenInput = form.querySelector('input[name="customer_code"]');
+    if (!hiddenInput) {
+        hiddenInput = document.createElement('input');
+        hiddenInput.type = 'hidden';
+        hiddenInput.name = 'customer_code';
+        form.appendChild(hiddenInput);
+    }
+    hiddenInput.value = customerCode;
+}
+
+async function submitAddStore(e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    
+    if (!window.selectedStoreForAdd) {
+        return Swal.fire('Error', 'Pilih toko terlebih dahulu.', 'error');
+    }
+    
+    const planId = formData.get('plan_id');
+    const customerCode = formData.get('customer_code') || window.selectedStoreForAdd;
+    
+    const payload = {
+        plan_id: planId,
+        customer_code: customerCode,
+        target_sales_name: formData.get('target_sales'),
+        target_day: formData.get('target_day'),
+        target_pekan: formData.get('target_pekan')
+    };
+    
+    closeAddStoreModal();
+    Swal.fire({ 
+        title: 'Menambahkan...', 
+        text: 'Menambahkan toko ke plan...', 
+        allowOutsideClick: false, 
+        didOpen: () => Swal.showLoading() 
+    });
+    
+    try {
+        const res = await authenticatedFetch(`${API_URL}/api/add-store`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        
+        if (res.ok) {
+            // RELOAD DATA
+            const reloaded = await reloadPlanData(planId);
+            
+            if (reloaded) {
+                let message = 'Toko berhasil ditambahkan ke plan.';
+                if (json.warning) {
+                    message += `\n\n⚠️ ${json.warning}`;
+                }
+                
+                Swal.fire({ 
+                    title: 'Berhasil!', 
+                    text: message,
+                    icon: 'success',
+                    timer: 3000
+                });
+            } else {
+                Swal.fire('Warning', 'Data tersimpan tapi gagal refresh tampilan. Silakan refresh browser.', 'warning');
+            }
+        } else {
+            throw new Error(json.detail || 'Gagal menambahkan toko');
+        }
+    } catch (err) { 
+        Swal.fire('Gagal', err.message, 'error'); 
+    }
+}
+
+// =======================================================
+// --- REMOVE STORE FUNCTIONS ---------------------------
+// =======================================================
+
+// =======================================================
+// --- SWAP STORES FUNCTIONS ----------------------------
+// =======================================================
+
+function openSwapModal(customerCode1) {
+    const toko1 = globalData.find(r => r.customer_code === customerCode1);
+    if (!toko1) return Swal.fire('Error', 'Toko tidak ditemukan.', 'error');
+    
+    if (!globalData || !globalData.length) {
+        return Swal.fire('Info', 'Load plan terlebih dahulu.', 'info');
+    }
+    
+    const planId = globalData[0].plan_id;
+    if (!planId) {
+        return Swal.fire('Error', 'Plan ID tidak ditemukan.', 'error');
+    }
+    
+    // Get unique sales for dropdown
+    const uniqueSales = Array.from(new Set(globalData.map(r => r.Sales_Name))).sort();
+    let salesOptions = '';
+    uniqueSales.forEach(fullName => {
+        const cleanName = getCleanSalesName(fullName);
+        salesOptions += `<option value="${fullName}">${cleanName}</option>`;
+    });
+    
+    const modalContent = `
+        <div class="p-6">
+            <div class="flex justify-between items-center border-b pb-4 mb-6">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-sync-alt text-purple-600"></i> Tukar Assignment
+                    </h3>
+                    <p class="text-xs text-gray-500 mt-1">Pilih 2 toko untuk menukar assignment mereka</p>
+                </div>
+                <button onclick="closeSwapModal()" class="text-gray-400 hover:text-red-500 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="swap-stores-form" onsubmit="submitSwapStores(event)">
+                <input type="hidden" name="plan_id" value="${escapeHtml(planId)}">
+                <input type="hidden" name="customer_code_1" value="${escapeHtml(customerCode1)}">
+                
+                <div class="space-y-4">
+                    <div class="p-4 bg-blue-50 border border-blue-200 rounded">
+                        <p class="text-xs font-bold text-blue-800 mb-2">TOKO PERTAMA (Sudah Dipilih):</p>
+                        <p class="text-sm font-bold text-blue-900">${toko1.customer_code} - ${toko1.customer_name}</p>
+                        <p class="text-xs text-blue-700 mt-1">
+                            ${getCleanSalesName(toko1.Sales_Name)} | ${toko1.Hari} | 
+                            ${(toko1.Visit_Ganjil && toko1.Visit_Genap) ? 'Weekly' : (toko1.Visit_Ganjil ? 'Ganjil' : 'Genap')}
+                        </p>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">PILIH TOKO KEDUA</label>
+                        <select name="customer_code_2" required id="swap-store-2-select" 
+                            class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700"
+                            onchange="updateSwapPreview()">
+                            <option value="">-- Pilih Toko Kedua --</option>
+                        </select>
+                    </div>
+                    
+                    <div id="swap-preview" class="hidden p-4 bg-green-50 border border-green-200 rounded">
+                        <p class="text-xs font-bold text-green-800 mb-2">PREVIEW TUKAR:</p>
+                        <div id="swap-preview-content" class="text-xs text-green-700"></div>
+                    </div>
+                    
+                    <div class="mt-6 flex justify-end gap-3 border-t pt-4">
+                        <button type="button" onclick="closeSwapModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded text-sm font-bold">
+                            Batal
+                        </button>
+                        <button type="submit" class="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded text-sm font-bold shadow">
+                            <i class="fas fa-sync-alt mr-1.5"></i> Tukar Assignment
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    `;
+    
+    document.getElementById('swap-stores-modal-content').innerHTML = modalContent;
+    
+    // Populate store options (exclude toko1)
+    const select = document.getElementById('swap-store-2-select');
+    globalData.forEach(toko => {
+        if (toko.customer_code !== customerCode1) {
+            const option = document.createElement('option');
+            option.value = toko.customer_code;
+            option.textContent = `${toko.customer_code} - ${toko.customer_name} (${getCleanSalesName(toko.Sales_Name)} | ${toko.Hari})`;
+            select.appendChild(option);
+        }
+    });
+    
+    // Show modal
+    const modal = document.getElementById('swap-stores-modal');
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+}
+
+function closeSwapModal() {
+    const modal = document.getElementById('swap-stores-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+    }
+    const content = document.getElementById('swap-stores-modal-content');
+    if (content) {
+        content.innerHTML = '';
+    }
+}
+
+function updateSwapPreview() {
+    const form = document.getElementById('swap-stores-form');
+    const customerCode1 = form.querySelector('input[name="customer_code_1"]').value;
+    const customerCode2 = form.querySelector('select[name="customer_code_2"]').value;
+    
+    const previewDiv = document.getElementById('swap-preview');
+    const previewContent = document.getElementById('swap-preview-content');
+    
+    if (!customerCode2) {
+        previewDiv.classList.add('hidden');
+        return;
+    }
+    
+    const toko1 = globalData.find(r => r.customer_code === customerCode1);
+    const toko2 = globalData.find(r => r.customer_code === customerCode2);
+    
+    if (!toko1 || !toko2) {
+        previewDiv.classList.add('hidden');
+        return;
+    }
+    
+    previewContent.innerHTML = `
+        <div class="space-y-2">
+            <div>
+                <strong>${toko1.customer_code}</strong> akan menjadi:<br>
+                ${getCleanSalesName(toko2.Sales_Name)} | ${toko2.Hari} | 
+                ${(toko2.Visit_Ganjil && toko2.Visit_Genap) ? 'Weekly' : (toko2.Visit_Ganjil ? 'Ganjil' : 'Genap')}
+            </div>
+            <div>
+                <strong>${toko2.customer_code}</strong> akan menjadi:<br>
+                ${getCleanSalesName(toko1.Sales_Name)} | ${toko1.Hari} | 
+                ${(toko1.Visit_Ganjil && toko1.Visit_Genap) ? 'Weekly' : (toko1.Visit_Ganjil ? 'Ganjil' : 'Genap')}
+            </div>
+        </div>
+    `;
+    previewDiv.classList.remove('hidden');
+}
+
+async function submitSwapStores(e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    
+    const planId = formData.get('plan_id');
+    const customerCode1 = formData.get('customer_code_1');
+    const customerCode2 = formData.get('customer_code_2');
+    
+    if (!customerCode2) {
+        return Swal.fire('Error', 'Pilih toko kedua terlebih dahulu.', 'error');
+    }
+    
+    if (customerCode1 === customerCode2) {
+        return Swal.fire('Error', 'Tidak bisa menukar toko dengan dirinya sendiri.', 'error');
+    }
+    
+    const payload = {
+        plan_id: planId,
+        customer_code_1: customerCode1,
+        customer_code_2: customerCode2
+    };
+    
+    closeSwapModal();
+    Swal.fire({ 
+        title: 'Menukar...', 
+        text: 'Menukar assignment toko...', 
+        allowOutsideClick: false, 
+        didOpen: () => Swal.showLoading() 
+    });
+    
+    try {
+        const res = await authenticatedFetch(`${API_URL}/api/swap-stores`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        
+        if (res.ok) {
+            // RELOAD DATA
+            const reloaded = await reloadPlanData(planId);
+            
+            if (reloaded) {
+                Swal.fire({ 
+                    title: 'Berhasil!', 
+                    text: json.message || 'Assignment toko berhasil ditukar.',
+                    icon: 'success',
+                    timer: 2000,
+                    showConfirmButton: false
+                });
+            } else {
+                Swal.fire('Warning', 'Data tersimpan tapi gagal refresh tampilan. Silakan refresh browser.', 'warning');
+            }
+        } else {
+            throw new Error(json.detail || 'Gagal menukar assignment');
+        }
+    } catch (err) { 
+        Swal.fire('Gagal', err.message, 'error'); 
+    }
+}
+
+// =======================================================
+// --- CLONE STORE FUNCTIONS -----------------------------
+// =======================================================
+
+function openCloneModal(customerCode) {
+    const toko = globalData.find(r => r.customer_code === customerCode);
+    if (!toko) return Swal.fire('Error', 'Toko tidak ditemukan.', 'error');
+    
+    const cleanCurrentSales = getCleanSalesName(toko.Sales_Name);
+    const uniqueSales = Array.from(new Set(globalData.map(r => r.Sales_Name))).sort();
+    
+    let salesOptions = '';
+    uniqueSales.forEach(fullName => {
+        const cleanName = getCleanSalesName(fullName);
+        salesOptions += `<option value="${fullName}">${cleanName}</option>`;
+    });
+    
+    const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    let dayOptions = '';
+    days.forEach(d => {
+        dayOptions += `<option value="${d}">${d}</option>`;
+    });
+    
+    let currentPekan = 'weekly';
+    if (toko.Visit_Ganjil && toko.Visit_Genap) {
+        currentPekan = 'weekly';
+    } else if (toko.Visit_Ganjil) {
+        currentPekan = 'ganjil';
+    } else if (toko.Visit_Genap) {
+        currentPekan = 'genap';
+    }
+    
+    let pekanOptions = '';
+    pekanOptions += `<option value="weekly" ${currentPekan === 'weekly' ? 'selected' : ''}>Weekly (Ganjil & Genap)</option>`;
+    pekanOptions += `<option value="ganjil" ${currentPekan === 'ganjil' ? 'selected' : ''}>Ganjil</option>`;
+    pekanOptions += `<option value="genap" ${currentPekan === 'genap' ? 'selected' : ''}>Genap</option>`;
+
+    const modalHtml = `
+        <div class="p-6">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800">Clone: ${escapeHtml(toko.customer_name || '')}</h3>
+                    <p class="text-xs text-gray-500 mt-1">Toko asli tetap ada, akan dibuat duplikat dengan assignment baru</p>
+                </div>
+                <button onclick="closeCloneModal()" class="text-gray-400 hover:text-red-500"><i class="fas fa-times"></i></button>
+            </div>
+            <form id="clone-form" onsubmit="submitCloneStore(event)">
+                <input type="hidden" name="customer_code" value="${escapeHtml(customerCode)}">
+                <div class="space-y-4">
+                    <div class="p-3 bg-blue-50 border border-blue-200 rounded">
+                        <p class="text-xs font-bold text-blue-800 mb-1">TOKO ASLI:</p>
+                        <p class="text-sm text-blue-900">${cleanCurrentSales} | ${toko.Hari} | ${currentPekan === 'weekly' ? 'Weekly' : (currentPekan === 'ganjil' ? 'Ganjil' : 'Genap')}</p>
+                    </div>
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">CLONE KE SALES</label><select name="target_sales" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${salesOptions}</select></div>
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">CLONE KE HARI</label><select name="target_day" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${dayOptions}</select></div>
+                    <div><label class="block text-xs font-bold text-gray-500 mb-1">CLONE KE PEKAN</label><select name="target_pekan" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${pekanOptions}</select></div>
+                    <div class="pt-4 flex justify-end gap-2">
+                        <button type="button" onclick="closeCloneModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded text-sm font-bold">Batal</button>
+                        <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-sm font-bold shadow">
+                            <i class="fas fa-copy mr-1"></i> Clone
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>`;
+    document.getElementById('clone-store-modal-content').innerHTML = modalHtml;
+    const modal = document.getElementById('clone-store-modal');
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+}
+
+function closeCloneModal() {
+    const modal = document.getElementById('clone-store-modal');
+    modal.classList.add('hidden');
+    modal.style.display = 'none';
+    document.getElementById('clone-store-modal-content').innerHTML = '';
+}
+
+async function submitCloneStore(e) {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    
+    const planId = globalData.length > 0 ? globalData[0].plan_id : null;
+    if (!planId) return Swal.fire('Error', 'Plan ID tidak ditemukan (Generate dulu).', 'error');
+
+    const payload = {
+        plan_id: planId,
+        customer_code: formData.get('customer_code'),
+        target_sales_name: formData.get('target_sales'),
+        target_day: formData.get('target_day'),
+        target_pekan: formData.get('target_pekan')
+    };
+
+    closeCloneModal();
+    Swal.fire({ 
+        title: 'Cloning...', 
+        text: 'Membuat clone toko...', 
+        allowOutsideClick: false, 
+        didOpen: () => Swal.showLoading() 
+    });
+
+    try {
+        const res = await authenticatedFetch(`${API_URL}/api/clone-store`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        
+        if (res.ok) {
+            const reloaded = await reloadPlanData(planId);
+            
+            if (reloaded) {
+                let message = json.message || 'Toko berhasil di-clone.';
+                if (json.warning) {
+                    message += `\n\n⚠️ ${json.warning}`;
+                }
+                
+                Swal.fire({ 
+                    title: 'Berhasil!', 
+                    text: message,
+                    icon: 'success',
+                    timer: 2500
+                });
+            } else {
+                Swal.fire('Warning', 'Data tersimpan tapi gagal refresh tampilan. Silakan refresh browser.', 'warning');
+            }
+        } else {
+            throw new Error(json.detail || 'Gagal clone toko');
+        }
+    } catch (err) { 
+        Swal.fire('Gagal', err.message, 'error'); 
+    }
+}
+
+async function removeStoreFromPlan(customerCode) {
+    if (!globalData || !globalData.length) {
+        return Swal.fire('Error', 'Plan belum dimuat.', 'error');
+    }
+    
+    const planId = globalData[0].plan_id;
+    const toko = globalData.find(r => r.customer_code === customerCode);
+    
+    if (!toko) {
+        return Swal.fire('Error', 'Toko tidak ditemukan.', 'error');
+    }
+    
+    const result = await Swal.fire({
+        title: 'Hapus Toko dari Plan?',
+        html: `
+            <p class="text-sm mb-2">Toko yang akan dihapus:</p>
+            <p class="font-bold text-base">${toko.customer_code} - ${toko.customer_name}</p>
+            <p class="text-xs text-gray-600 mt-2">Sales: ${getCleanSalesName(toko.Sales_Name)} | Hari: ${toko.Hari}</p>
+            <p class="text-xs text-red-600 mt-3">
+                <i class="fas fa-exclamation-triangle"></i> 
+                <strong>Warning:</strong> Toko akan dihapus dari plan. Aksi ini tidak bisa di-undo.
+            </p>
+        `,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        cancelButtonColor: '#6b7280',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+    });
+    
+    if (!result.isConfirmed) return;
+    
+    Swal.fire({ 
+        title: 'Menghapus...', 
+        text: 'Menghapus toko dari plan...', 
+        allowOutsideClick: false, 
+        didOpen: () => Swal.showLoading() 
+    });
+    
+    try {
+        const res = await authenticatedFetch(`${API_URL}/api/remove-store`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                plan_id: planId,
+                customer_code: customerCode
+            })
+        });
+        const json = await res.json();
+        
+        if (res.ok) {
+            // RELOAD DATA
+            const reloaded = await reloadPlanData(planId);
+            
+            if (reloaded) {
+                Swal.fire({ 
+                    title: 'Berhasil!', 
+                    text: json.message || 'Toko berhasil dihapus dari plan.',
+                    icon: 'success',
+                    timer: 2000,
+                    showConfirmButton: false
+                });
+            } else {
+                Swal.fire('Warning', 'Data terhapus tapi gagal refresh tampilan. Silakan refresh browser.', 'warning');
+            }
+        } else {
+            throw new Error(json.detail || 'Gagal menghapus toko');
+        }
+    } catch (err) { 
+        Swal.fire('Gagal', err.message, 'error'); 
+    }
+}
+
+// =======================================================
+// --- BULK ADJUSTMENT MODAL FUNCTIONS -------------------
+// =======================================================
+
+function openBulkAdjustmentModal() {
+    if (!globalData || !globalData.length) {
+        return Swal.fire('Info', 'Load plan terlebih dahulu untuk menggunakan Bulk Adjustment.', 'info');
+    }
+    
+    const planId = globalData[0].plan_id;
+    if (!planId) {
+        return Swal.fire('Error', 'Plan ID tidak ditemukan.', 'error');
+    }
+    
+    // Create modal content HTML (replicate from bulk view)
+    const modalContent = `
+        <div class="p-6">
+            <div class="flex justify-between items-center border-b pb-4 mb-6">
+                <div>
+                    <h3 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-layer-group text-indigo-600"></i> Bulk Adjustment
+                    </h3>
+                    <p class="text-xs text-gray-500 mt-1">Pindahkan blok toko berdasarkan kelurahan, kecamatan, hari, atau sales</p>
+                </div>
+                <button onclick="closeBulkAdjustmentModal()" class="text-gray-400 hover:text-red-500 text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="space-y-4">
+                        <h4 class="font-bold text-gray-700 flex items-center gap-2">
+                            <i class="fas fa-filter text-orange-500"></i> Filter Sumber (Toko yang akan dipindah)
+                        </h4>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">KELURAHAN</label>
+                                <select id="bulk_src_kel" class="w-full p-2 border rounded bg-white text-sm" onchange="applyBulkFilterToMap()" title="Filter sumber berdasarkan kelurahan" aria-label="Filter kelurahan">
+                                    <option value="">Semua Kelurahan</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">KECAMATAN</label>
+                                <select id="bulk_src_kec" class="w-full p-2 border rounded bg-white text-sm" onchange="applyBulkFilterToMap()" title="Filter sumber berdasarkan kecamatan" aria-label="Filter kecamatan">
+                                    <option value="">Semua Kecamatan</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">HARI</label>
+                                <select id="bulk_src_day" class="w-full p-2 border rounded bg-white text-sm" onchange="applyBulkFilterToMap()" title="Filter sumber berdasarkan hari" aria-label="Filter hari">
+                                    <option value="">Semua Hari</option>
+                                    <option value="Senin">Senin</option>
+                                    <option value="Selasa">Selasa</option>
+                                    <option value="Rabu">Rabu</option>
+                                    <option value="Kamis">Kamis</option>
+                                    <option value="Jumat">Jumat</option>
+                                    <option value="Sabtu">Sabtu</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">PEKAN</label>
+                                <select id="bulk_src_pekan" class="w-full p-2 border rounded bg-white text-sm" onchange="applyBulkFilterToMap()" title="Filter sumber berdasarkan pekan" aria-label="Filter pekan">
+                                    <option value="">Semua Pekan</option>
+                                    <option value="weekly">Weekly (Ganjil & Genap)</option>
+                                    <option value="ganjil">Ganjil</option>
+                                    <option value="genap">Genap</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">SALES</label>
+                                <select id="bulk_src_sales" class="w-full p-2 border rounded bg-white text-sm" onchange="applyBulkFilterToMap()" title="Filter sumber berdasarkan sales" aria-label="Filter sales">
+                                    <option value="">Semua Sales</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="font-semibold text-sm text-gray-700 flex items-center gap-1.5">
+                            <i class="fas fa-arrow-right text-green-500 text-xs"></i> Target
+                        </h4>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">SALES BARU</label>
+                                <select id="bulk_tgt_sales" class="w-full p-2 border rounded bg-white text-sm" title="Target sales baru" aria-label="Target sales">
+                                    <option value="">Tidak Ubah</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">HARI BARU</label>
+                                <select id="bulk_tgt_day" class="w-full p-2 border rounded bg-white text-sm" title="Target hari baru" aria-label="Target hari">
+                                    <option value="">Tidak Ubah</option>
+                                    <option value="Senin">Senin</option>
+                                    <option value="Selasa">Selasa</option>
+                                    <option value="Rabu">Rabu</option>
+                                    <option value="Kamis">Kamis</option>
+                                    <option value="Jumat">Jumat</option>
+                                    <option value="Sabtu">Sabtu</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500 mb-1 block">PEKAN BARU</label>
+                                <select id="bulk_tgt_pekan" class="w-full p-2 border rounded bg-white text-sm" title="Target pekan baru" aria-label="Target pekan">
+                                    <option value="">Tidak Ubah</option>
+                                    <option value="weekly">Weekly (Ganjil & Genap)</option>
+                                    <option value="ganjil">Ganjil</option>
+                                    <option value="genap">Genap</option>
+                                </select>
+                            </div>
+                            <div class="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded">
+                                <p class="text-xs text-yellow-800">
+                                    <i class="fas fa-info-circle mr-1"></i>
+                                    <strong>Catatan:</strong> Target yang dikosongkan akan mempertahankan nilai lama. Minimal pilih 1 filter sumber dan 1 target.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-blue-800">
+                                <i class="fas fa-lightbulb mr-2"></i>
+                                <strong>Tip:</strong> Pilih filter sumber untuk melihat preview. Setelah eksekusi, sistem akan re-generate rute.
+                            </p>
+                        </div>
+                        <div id="bulk-filter-counter" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold text-lg shadow-lg">
+                            <i class="fas fa-store mr-2"></i><span id="bulk-count">0</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="bulk-preview" class="hidden mt-4 p-4 bg-green-50 border border-green-200 rounded">
+                    <p class="text-sm text-green-800 font-bold mb-2">
+                        <i class="fas fa-eye mr-2"></i>Preview: <span id="preview-count">0</span> toko akan dipindah
+                    </p>
+                    <div id="preview-details" class="text-xs text-green-700"></div>
+                </div>
+            </div>
+            
+            <div class="mt-6 flex justify-end gap-3 border-t pt-4">
+                <button onclick="closeBulkAdjustmentModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded text-sm font-bold">
+                    Batal
+                </button>
+                <button onclick="submitBulkAdjustmentFromModal(event)" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-sm font-bold shadow">
+                    <i class="fas fa-check mr-1.5"></i> Eksekusi
+                </button>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('bulk-adjustment-modal-content').innerHTML = modalContent;
+    
+    // Show modal
+    const modal = document.getElementById('bulk-adjustment-modal');
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+    
+    // Initialize selectors after content is inserted
+    setTimeout(() => {
+        updateBulkSelectors();
+        applyBulkFilterToMap();
+    }, 100);
+}
+
+function closeBulkAdjustmentModal() {
+    const modal = document.getElementById('bulk-adjustment-modal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+    }
+    const content = document.getElementById('bulk-adjustment-modal-content');
+    if (content) {
+        content.innerHTML = '';
+    }
+}
+
+function submitBulkAdjustmentFromModal(ev) {
+    if (ev) ev.preventDefault();
+    
+    // Validate before submitting
+    if (!globalData || !globalData.length) {
+        Swal.fire('Error', 'Data belum tersedia.', 'error');
+        return;
+    }
+    
+    // Call the existing submitBulkAdjustment function
+    try {
+        submitBulkAdjustment(ev);
+        
+        // Close modal after a short delay (function will show Swal notification)
+        // User can see the result in Swal, then modal closes
+        setTimeout(() => {
+            closeBulkAdjustmentModal();
+            // Refresh map after adjustment
+            if (map && globalData.length > 0) {
+                renderMap();
+            }
+        }, 1500);
+    } catch (error) {
+        console.error('Error in submitBulkAdjustmentFromModal:', error);
+        Swal.fire('Error', 'Gagal melakukan bulk adjustment. Silakan coba lagi.', 'error');
+    }
 }
 
 // =======================================================

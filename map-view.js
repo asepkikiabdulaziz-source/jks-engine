@@ -2,6 +2,21 @@
 // --- MAP VIEW LOGIC ------------------------------------
 // =======================================================
 
+/**
+ * Escape HTML special characters to prevent XSS
+ * @param {string} text - Text to escape
+ * @returns {string} - HTML-safe text
+ */
+function escapeHtml(text) {
+    if (!text) return text;
+    return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
 let map = null;
 let boundaryLayer = null; // Layer for boundary polygons
 let gapAnalysisLayer = null; // Layer for gap analysis polygons
@@ -1326,9 +1341,9 @@ function renderMap() {
         const marker = L.marker([r.latitude, r.longitude], { icon: markerIcon })
          .bindPopup(`
              <div style="min-width: 180px; font-size: 10px;">
-                 <div style="font-size: 12px; font-weight: bold; margin-bottom: 6px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px;">
-                     #${order} • ${r.customer_name}
-                 </div>
+                <div style="font-size: 12px; font-weight: bold; margin-bottom: 6px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px;">
+                    #${order} • ${escapeHtml(r.customer_name || '')}
+                </div>
                  <div style="display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px;">
                      <div style="display: flex; align-items: center; gap: 6px;">
                          <span style="color: #6b7280; width: 16px;"><i class="fas fa-user"></i></span>
@@ -1347,10 +1362,26 @@ function renderMap() {
                          <span>${r.kelurahan}</span>
                      </div>
                  </div>
-                 <button onclick="openAdjustmentModal('${r.customer_code}')" 
-                     class="w-full bg-blue-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow hover:bg-blue-700 transition">
-                     <i class="fas fa-exchange-alt mr-1"></i> Pindahkan
-                 </button>
+                <div class="space-y-2">
+                    <button onclick="openAdjustmentModal(${JSON.stringify(r.customer_code)})" 
+                        class="w-full bg-blue-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow hover:bg-blue-700 transition">
+                        <i class="fas fa-exchange-alt mr-1"></i> Pindahkan
+                    </button>
+                    <div class="flex gap-2">
+                        <button onclick="openSwapModal(${JSON.stringify(r.customer_code)})" 
+                            class="flex-1 bg-purple-600 text-white px-2 py-1.5 rounded text-xs font-bold shadow hover:bg-purple-700 transition">
+                            <i class="fas fa-sync-alt mr-1"></i> Tukar
+                        </button>
+                        <button onclick="openCloneModal(${JSON.stringify(r.customer_code)})" 
+                            class="flex-1 bg-indigo-600 text-white px-2 py-1.5 rounded text-xs font-bold shadow hover:bg-indigo-700 transition">
+                            <i class="fas fa-copy mr-1"></i> Clone
+                        </button>
+                    </div>
+                    <button onclick="removeStoreFromPlan(${JSON.stringify(r.customer_code)})" 
+                        class="w-full bg-red-600 text-white px-3 py-1.5 rounded text-xs font-bold shadow hover:bg-red-700 transition">
+                        <i class="fas fa-trash-alt mr-1"></i> Hapus
+                    </button>
+                </div>
              </div>
          `)
          .addTo(window.mainMarkersLayer);  // STRICT: Use LayerGroup
@@ -1457,8 +1488,8 @@ function renderSideList(data) {
                 <div style="display: flex; align-items: start; gap: 8px;">
                     <div class="seq-badge flex-shrink-0" style="background-color:${badgeColor}">#${order}</div>
                     <div style="flex: 1; min-width: 0;">
-                        <div style="font-size: 9px; font-weight: bold; color: #1e293b; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.customer_name}">
-                            ${r.customer_code} - ${r.customer_name}
+                        <div style="font-size: 9px; font-weight: bold; color: #1e293b; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(r.customer_name || '')}">
+                            ${escapeHtml(r.customer_code || '')} - ${escapeHtml(r.customer_name || '')}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; font-size: 8px; color: #64748b; margin-bottom: 2px;">
                             <span style="width: 14px;"><i class="fas fa-user"></i></span>
@@ -1574,8 +1605,8 @@ function highlightStore(index, storeData) {
                 <div style="display: flex; align-items: start; gap: 8px;">
                     <div class="seq-badge flex-shrink-0" style="background-color:${badgeColor}">#${order}</div>
                     <div style="flex: 1; min-width: 0;">
-                        <div style="font-size: 9px; font-weight: bold; color: #1e293b; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${store.customer_name}">
-                            ${store.customer_code} - ${store.customer_name}
+                        <div style="font-size: 9px; font-weight: bold; color: #1e293b; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(store.customer_name || '')}">
+                            ${escapeHtml(store.customer_code || '')} - ${escapeHtml(store.customer_name || '')}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px; font-size: 8px; color: #64748b; margin-bottom: 2px;">
                             <span style="width: 14px;"><i class="fas fa-user"></i></span>

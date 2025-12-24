@@ -124,6 +124,33 @@ class AdjustRequest(BaseModel):
     target_pekan: str  # "ganjil", "genap", atau "weekly"
 
 
+class AddStoreRequest(BaseModel):
+    plan_id: str = Field(..., min_length=1, description="Plan ID (UUID)")
+    customer_code: str = Field(..., min_length=1, max_length=50, description="Customer/store code")
+    target_sales_name: str = Field(..., min_length=1, max_length=100, description="Target salesperson name")
+    target_day: str = Field(..., min_length=1, max_length=20, description="Target day of week")
+    target_pekan: str = Field(..., description="Target pekan: 'ganjil', 'genap', atau 'weekly'")
+
+
+class RemoveStoreRequest(BaseModel):
+    plan_id: str = Field(..., min_length=1, description="Plan ID (UUID)")
+    customer_code: str = Field(..., min_length=1, max_length=50, description="Customer/store code to remove")
+
+
+class SwapStoresRequest(BaseModel):
+    plan_id: str = Field(..., min_length=1, description="Plan ID (UUID)")
+    customer_code_1: str = Field(..., min_length=1, max_length=50, description="First store customer code")
+    customer_code_2: str = Field(..., min_length=1, max_length=50, description="Second store customer code")
+
+
+class CloneStoreRequest(BaseModel):
+    plan_id: str = Field(..., min_length=1, description="Plan ID (UUID)")
+    customer_code: str = Field(..., min_length=1, max_length=50, description="Source store customer code to clone")
+    target_sales_name: str = Field(..., min_length=1, max_length=100, description="Target salesperson name for cloned store")
+    target_day: str = Field(..., min_length=1, max_length=20, description="Target day of week for cloned store")
+    target_pekan: str = Field(..., description="Target pekan for cloned store: 'ganjil', 'genap', atau 'weekly'")
+
+
 class BulkFilter(BaseModel):
     kelurahan: Optional[str] = Field(None, max_length=100, description="Filter by kelurahan")
     kecamatan: Optional[str] = Field(None, max_length=100, description="Filter by kecamatan")

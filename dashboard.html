@@ -617,16 +617,26 @@
                                         class="hidden px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5" style="display: none !important;" disabled>
                                     <i class="fas fa-bolt text-xs"></i> OPTIMALKAN URUTAN
                                 </button>
-                                <button onclick="event.stopPropagation(); openAssignSalesmanModal()" 
-                                        id="btn-assign-salesman" 
-                                        class="hidden px-3 py-1.5 bg-purple-500 hover:bg-purple-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
-                                    <i class="fas fa-user-tie text-xs"></i> ASSIGN SALESMAN
-                                </button>
-                                <button onclick="event.stopPropagation(); submitPlan()" 
-                                        id="btn-submit-plan" 
-                                        class="hidden px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
-                                    <i class="fas fa-check-circle text-xs"></i> SUBMIT PLAN
-                                </button>
+                            <button onclick="event.stopPropagation(); openAddStoreModal()" 
+                                    id="btn-add-store" 
+                                    class="hidden px-3 py-1.5 bg-green-500 hover:bg-green-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                <i class="fas fa-plus-circle text-xs"></i> TAMBAH TOKO
+                            </button>
+                            <button onclick="event.stopPropagation(); openBulkAdjustmentModal()" 
+                                    id="btn-bulk-adjustment" 
+                                    class="hidden px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                <i class="fas fa-layer-group text-xs"></i> BULK ADJUSTMENT
+                            </button>
+                            <button onclick="event.stopPropagation(); openAssignSalesmanModal()" 
+                                    id="btn-assign-salesman" 
+                                    class="hidden px-3 py-1.5 bg-purple-500 hover:bg-purple-600 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                <i class="fas fa-user-tie text-xs"></i> ASSIGN SALESMAN
+                            </button>
+                            <button onclick="event.stopPropagation(); submitPlan()" 
+                                    id="btn-submit-plan" 
+                                    class="hidden px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-md font-medium text-xs shadow-sm transition flex items-center gap-1.5">
+                                <i class="fas fa-check-circle text-xs"></i> SUBMIT PLAN
+                            </button>
                                 <i id="detail-chevron" class="fas fa-chevron-up transition-transform text-gray-500"></i>
                             </div>
                         </div>
@@ -1075,9 +1085,46 @@
         </div>
     </div>
     
+    <!-- Single Store Adjustment Modal -->
     <div id="adjustment-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[99]">
         <div class="absolute inset-0 flex items-center justify-center">
             <div class="bg-white rounded-xl shadow-2xl w-96" id="adjustment-modal-content"></div>
+        </div>
+    </div>
+
+    <!-- Bulk Adjustment Modal -->
+    <div id="bulk-adjustment-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[99]" onclick="if(event.target.id === 'bulk-adjustment-modal') closeBulkAdjustmentModal()">
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto" id="bulk-adjustment-modal-content" onclick="event.stopPropagation()">
+                <!-- Content will be populated by openBulkAdjustmentModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Store Modal -->
+    <div id="add-store-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[99]" onclick="if(event.target.id === 'add-store-modal') closeAddStoreModal()">
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" id="add-store-modal-content" onclick="event.stopPropagation()">
+                <!-- Content will be populated by openAddStoreModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Swap Stores Modal -->
+    <div id="swap-stores-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[99]" onclick="if(event.target.id === 'swap-stores-modal') closeSwapModal()">
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" id="swap-stores-modal-content" onclick="event.stopPropagation()">
+                <!-- Content will be populated by openSwapModal() -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Clone Store Modal -->
+    <div id="clone-store-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[99]" onclick="if(event.target.id === 'clone-store-modal') closeCloneModal()">
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-96" id="clone-store-modal-content" onclick="event.stopPropagation()">
+                <!-- Content will be populated by openCloneModal() -->
+            </div>
         </div>
     </div>
 

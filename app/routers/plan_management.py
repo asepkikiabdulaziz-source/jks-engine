@@ -21,14 +21,14 @@ from app.core.concurrency import heavy_job_guard
 from app.core.config import settings
 from app.core.supabase_singleton import get_supabase
 from app.core.path_validators import validate_plan_id, validate_job_id
-from app.models.routing import PlanRequest, BatchSaveRequest, AdjustRequest
+from app.models.routing import PlanRequest, BatchSaveRequest, AdjustRequest, AddStoreRequest, RemoveStoreRequest, SwapStoresRequest, CloneStoreRequest
 from app.services.plan.actions import delete_plan_service, submit_plan_service
 from app.services.plan.create import create_plan_service, get_default_engine_version, set_default_engine_version
 from app.services.plan.optimize import reoptimize_plan_visit_order
 from app.services.plan.read import fetch_plan_data_rows, fetch_plans_list
 from app.services.plan.progress import get_progress, clear_progress
 from app.services.plan.call_plan import populate_call_plan, get_call_plan_data
-from app.services.plan.adjust import save_adjustments_service, adjust_store_service
+from app.services.plan.adjust import save_adjustments_service, adjust_store_service, add_store_to_plan_service, remove_store_from_plan_service, swap_stores_service, clone_store_service
 
 
 router = APIRouter(prefix="/api", tags=["Plan Management"])
@@ -279,5 +279,181 @@ def adjust_store(request: Request, payload: AdjustRequest, current_user=Depends(
     except Exception as e:
         logger.error(f"adjust_store endpoint failed: {e}", exc_info=True)
         raise HTTPException(500, f"Failed to adjust store: {str(e)}")
+
+
+@router.post("/add-store")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def add_store(request: Request, payload: AddStoreRequest, current_user=Depends(get_current_user)):
+    """
+    Add store to plan.
+    Does NOT require valid coordinates - allows invalid coordinates to accommodate
+    stores that were not assigned during generation.
+    Requires plan.edit permission.
+    """
+    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+        raise HTTPException(403, "Permission denied. Required: plan.edit")
+    
+    plan_id = validate_plan_id(payload.plan_id)
+    
+    try:
+        result = add_store_to_plan_service(get_supabase(), payload)
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"add_store endpoint failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to add store: {str(e)}")
+
+
+@router.post("/remove-store")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def remove_store(request: Request, payload: RemoveStoreRequest, current_user=Depends(get_current_user)):
+    """
+    Remove store from plan.
+    Deletes from generated_routes and updates store_count.
+    Requires plan.edit permission.
+    """
+    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+        raise HTTPException(403, "Permission denied. Required: plan.edit")
+    
+    plan_id = validate_plan_id(payload.plan_id)
+    
+    try:
+        result = remove_store_from_plan_service(get_supabase(), payload)
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"remove_store endpoint failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to remove store: {str(e)}")
+
+
+@router.post("/swap-stores")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def swap_stores(request: Request, payload: SwapStoresRequest, current_user=Depends(get_current_user)):
+    """
+    Swap assignments between two stores.
+    Exchanges sales_person_name, day_of_week, visit_ganjil, visit_genap.
+    Requires plan.edit permission.
+    """
+    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+        raise HTTPException(403, "Permission denied. Required: plan.edit")
+    
+    plan_id = validate_plan_id(payload.plan_id)
+    
+    try:
+        result = swap_stores_service(get_supabase(), payload)
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"swap_stores endpoint failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to swap stores: {str(e)}")
+
+
+@router.post("/clone-store")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def clone_store(request: Request, payload: CloneStoreRequest, current_user=Depends(get_current_user)):
+    """
+    Clone store to new assignment.
+    Creates duplicate entry with new sales/day/pekan. Original remains unchanged.
+    Requires plan.edit permission.
+    """
+    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+        raise HTTPException(403, "Permission denied. Required: plan.edit")
+    
+    plan_id = validate_plan_id(payload.plan_id)
+    
+    try:
+        result = clone_store_service(get_supabase(), payload)
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"clone_store endpoint failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to clone store: {str(e)}")
+
+
+@router.get("/search-stores-not-in-plan")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def search_stores_not_in_plan(
+    request: Request,
+    plan_id: str,
+    depo_id: Optional[str] = None,
+    search: Optional[str] = None,
+    limit: int = 50,
+    current_user=Depends(get_current_user)
+):
+    """
+    Search stores from master_stores that are NOT in the plan.
+    Used for "Add Store" feature.
+    Does NOT require valid coordinates.
+    """
+    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+        raise HTTPException(403, "Permission denied. Required: plan.edit")
+    
+    plan_id = validate_plan_id(plan_id)
+    limit = max(1, min(limit, 100))  # Between 1 and 100
+    
+    try:
+        supabase = get_supabase()
+        
+        # Get plan depo_id if not provided
+        if not depo_id:
+            plan_res = supabase.table("route_plans").select("depo_id").eq("id", plan_id).limit(1).execute()
+            if not plan_res.data:
+                raise HTTPException(404, f"Plan {plan_id} tidak ditemukan")
+            depo_id = plan_res.data[0].get("depo_id")
+        
+        # Get stores already in plan
+        existing_res = supabase.table("generated_routes").select("store_id").eq("plan_id", plan_id).execute()
+        existing_store_ids = [str(s.get("store_id")) for s in (existing_res.data or [])]
+        
+        # Build query for master_stores
+        query = supabase.table("master_stores").select(
+            "id, customer_code, customer_name, kecamatan, kelurahan, div_sls, latitude, longitude"
+        ).eq("depo_id", depo_id)
+        
+        # Exclude stores already in plan
+        if existing_store_ids:
+            query = query.not_.in_("id", existing_store_ids)
+        
+        # Search filter (by customer_code or customer_name)
+        if search and search.strip():
+            search_term = search.strip()
+            # Use ilike for case-insensitive search
+            query = query.or_(f"customer_code.ilike.%{search_term}%,customer_name.ilike.%{search_term}%")
+        
+        # Limit and order
+        stores_res = query.order("customer_code").limit(limit).execute()
+        
+        stores = []
+        for store in (stores_res.data or []):
+            stores.append({
+                "id": store.get("id"),
+                "customer_code": store.get("customer_code"),
+                "customer_name": store.get("customer_name"),
+                "kecamatan": store.get("kecamatan"),
+                "kelurahan": store.get("kelurahan"),
+                "div_sls": store.get("div_sls"),
+                "latitude": store.get("latitude"),
+                "longitude": store.get("longitude"),
+                "has_invalid_coords": (
+                    not store.get("latitude") or not store.get("longitude") or
+                    store.get("latitude") == 0 or store.get("longitude") == 0
+                )
+            })
+        
+        return {
+            "status": "success",
+            "stores": stores,
+            "count": len(stores)
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"search_stores_not_in_plan failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to search stores: {str(e)}")
 
 

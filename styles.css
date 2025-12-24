@@ -43,6 +43,7 @@ section[id^="view-"].hidden {
 
 #staging-preview-modal.hidden,
 #adjustment-modal.hidden,
+#bulk-adjustment-modal.hidden,
 #assign-salesman-modal.hidden,
 #app-launcher-modal.hidden {
     display: none !important;
