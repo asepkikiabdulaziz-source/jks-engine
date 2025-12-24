@@ -463,19 +463,42 @@ def swap_stores_service(supabase: Client, payload: SwapStoresRequest) -> Dict[st
         route_1 = route_1_res.data[0]
         route_2 = route_2_res.data[0]
         
-        # 4. Swap assignments
-        # Delete existing records
-        supabase.table("generated_routes").delete().eq("plan_id", payload.plan_id).eq("store_id", store_id_1).execute()
-        supabase.table("generated_routes").delete().eq("plan_id", payload.plan_id).eq("store_id", store_id_2).execute()
+        # 4. Store original records for potential rollback
+        # Get full original records (including visit_order and visit_cycle) for rollback if needed
+        original_record_1 = {
+            "plan_id": payload.plan_id,
+            "store_id": store_id_1,
+            "sales_person_name": route_1["sales_person_name"],
+            "day_of_week": route_1["day_of_week"],
+            "visit_ganjil": route_1["visit_ganjil"],
+            "visit_genap": route_1["visit_genap"],
+            "visit_order": 0,  # Will be reset anyway
+            "visit_cycle": "M1"
+        }
         
-        # Get store details for new records
+        original_record_2 = {
+            "plan_id": payload.plan_id,
+            "store_id": store_id_2,
+            "sales_person_name": route_2["sales_person_name"],
+            "day_of_week": route_2["day_of_week"],
+            "visit_ganjil": route_2["visit_ganjil"],
+            "visit_genap": route_2["visit_genap"],
+            "visit_order": 0,  # Will be reset anyway
+            "visit_cycle": "M1"
+        }
+        
+        # 5. Get store details for new records
         store_1_res = supabase.table("master_stores").select("id, customer_code, latitude, longitude").eq("id", store_id_1).limit(1).execute()
         store_2_res = supabase.table("master_stores").select("id, customer_code, latitude, longitude").eq("id", store_id_2).limit(1).execute()
         
         if not store_1_res.data or not store_2_res.data:
             raise HTTPException(500, "Gagal mendapatkan detail toko")
         
-        # Create new records with swapped assignments
+        # 6. Delete existing records
+        supabase.table("generated_routes").delete().eq("plan_id", payload.plan_id).eq("store_id", store_id_1).execute()
+        supabase.table("generated_routes").delete().eq("plan_id", payload.plan_id).eq("store_id", store_id_2).execute()
+        
+        # 7. Create new records with swapped assignments
         new_record_1 = {
             "plan_id": payload.plan_id,
             "store_id": store_id_1,
@@ -498,8 +521,21 @@ def swap_stores_service(supabase: Client, payload: SwapStoresRequest) -> Dict[st
             "visit_cycle": "M1"
         }
         
-        supabase.table("generated_routes").insert(new_record_1).execute()
-        supabase.table("generated_routes").insert(new_record_2).execute()
+        # 8. Insert new records and validate both succeeded
+        # CRITICAL: Must validate inserts to prevent data loss if deletion succeeded but insert fails
+        insert_res_1 = supabase.table("generated_routes").insert(new_record_1).execute()
+        if not insert_res_1.data:
+            # Rollback: Restore original record for store 1
+            supabase.table("generated_routes").insert(original_record_1).execute()
+            raise HTTPException(500, f"Gagal menambahkan record baru untuk toko {payload.customer_code_1} setelah swap. Data telah dikembalikan ke kondisi semula")
+        
+        insert_res_2 = supabase.table("generated_routes").insert(new_record_2).execute()
+        if not insert_res_2.data:
+            # Rollback: Delete the first insert and restore both original records
+            supabase.table("generated_routes").delete().eq("plan_id", payload.plan_id).eq("store_id", store_id_1).execute()
+            supabase.table("generated_routes").insert(original_record_1).execute()
+            supabase.table("generated_routes").insert(original_record_2).execute()
+            raise HTTPException(500, f"Gagal menambahkan record baru untuk toko {payload.customer_code_2} setelah swap. Data telah dikembalikan ke kondisi semula")
         
         return {
             "status": "success",

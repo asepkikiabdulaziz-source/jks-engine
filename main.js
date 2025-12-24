@@ -3618,7 +3618,7 @@ async function searchStoresForAdd(event) {
         resultsDiv.innerHTML = html;
         
     } catch (err) {
-        resultsDiv.innerHTML = `<p class="text-xs text-red-500 text-center py-4">Error: ${err.message}</p>`;
+        resultsDiv.innerHTML = `<p class="text-xs text-red-500 text-center py-4">Error: ${escapeHtml(err.message || 'Unknown error')}</p>`;
     }
 }
 
@@ -3631,14 +3631,14 @@ function selectStoreForAdd(customerCode, customerName, hasInvalidCoords) {
     
     if (hasInvalidCoords) {
         detailsDiv.innerHTML = `
-            <p><strong>${customerCode}</strong> - ${customerName}</p>
+            <p><strong>${escapeHtml(customerCode)}</strong> - ${escapeHtml(customerName)}</p>
             <p class="text-yellow-700 mt-1">
                 <i class="fas fa-exclamation-triangle"></i> 
                 <strong>Warning:</strong> Koordinat invalid. Toko akan ditambahkan tapi tidak muncul di peta sampai koordinat diperbaiki.
             </p>
         `;
     } else {
-        detailsDiv.innerHTML = `<p><strong>${customerCode}</strong> - ${customerName}</p>`;
+        detailsDiv.innerHTML = `<p><strong>${escapeHtml(customerCode)}</strong> - ${escapeHtml(customerName)}</p>`;
     }
     
     infoDiv.classList.remove('hidden');
@@ -3768,9 +3768,9 @@ function openSwapModal(customerCode1) {
                 <div class="space-y-4">
                     <div class="p-4 bg-blue-50 border border-blue-200 rounded">
                         <p class="text-xs font-bold text-blue-800 mb-2">TOKO PERTAMA (Sudah Dipilih):</p>
-                        <p class="text-sm font-bold text-blue-900">${toko1.customer_code} - ${toko1.customer_name}</p>
+                        <p class="text-sm font-bold text-blue-900">${escapeHtml(toko1.customer_code)} - ${escapeHtml(toko1.customer_name)}</p>
                         <p class="text-xs text-blue-700 mt-1">
-                            ${getCleanSalesName(toko1.Sales_Name)} | ${toko1.Hari} | 
+                            ${escapeHtml(getCleanSalesName(toko1.Sales_Name))} | ${escapeHtml(toko1.Hari)} | 
                             ${(toko1.Visit_Ganjil && toko1.Visit_Genap) ? 'Weekly' : (toko1.Visit_Ganjil ? 'Ganjil' : 'Genap')}
                         </p>
                     </div>
@@ -3857,13 +3857,13 @@ function updateSwapPreview() {
     previewContent.innerHTML = `
         <div class="space-y-2">
             <div>
-                <strong>${toko1.customer_code}</strong> akan menjadi:<br>
-                ${getCleanSalesName(toko2.Sales_Name)} | ${toko2.Hari} | 
+                <strong>${escapeHtml(toko1.customer_code)}</strong> akan menjadi:<br>
+                ${escapeHtml(getCleanSalesName(toko2.Sales_Name))} | ${escapeHtml(toko2.Hari)} | 
                 ${(toko2.Visit_Ganjil && toko2.Visit_Genap) ? 'Weekly' : (toko2.Visit_Ganjil ? 'Ganjil' : 'Genap')}
             </div>
             <div>
-                <strong>${toko2.customer_code}</strong> akan menjadi:<br>
-                ${getCleanSalesName(toko1.Sales_Name)} | ${toko1.Hari} | 
+                <strong>${escapeHtml(toko2.customer_code)}</strong> akan menjadi:<br>
+                ${escapeHtml(getCleanSalesName(toko1.Sales_Name))} | ${escapeHtml(toko1.Hari)} | 
                 ${(toko1.Visit_Ganjil && toko1.Visit_Genap) ? 'Weekly' : (toko1.Visit_Ganjil ? 'Ganjil' : 'Genap')}
             </div>
         </div>
@@ -3983,7 +3983,7 @@ function openCloneModal(customerCode) {
                 <div class="space-y-4">
                     <div class="p-3 bg-blue-50 border border-blue-200 rounded">
                         <p class="text-xs font-bold text-blue-800 mb-1">TOKO ASLI:</p>
-                        <p class="text-sm text-blue-900">${cleanCurrentSales} | ${toko.Hari} | ${currentPekan === 'weekly' ? 'Weekly' : (currentPekan === 'ganjil' ? 'Ganjil' : 'Genap')}</p>
+                        <p class="text-sm text-blue-900">${escapeHtml(cleanCurrentSales)} | ${escapeHtml(toko.Hari)} | ${currentPekan === 'weekly' ? 'Weekly' : (currentPekan === 'ganjil' ? 'Ganjil' : 'Genap')}</p>
                     </div>
                     <div><label class="block text-xs font-bold text-gray-500 mb-1">CLONE KE SALES</label><select name="target_sales" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${salesOptions}</select></div>
                     <div><label class="block text-xs font-bold text-gray-500 mb-1">CLONE KE HARI</label><select name="target_day" required class="w-full p-2 border rounded bg-white text-sm font-bold text-slate-700">${dayOptions}</select></div>
@@ -4083,8 +4083,8 @@ async function removeStoreFromPlan(customerCode) {
         title: 'Hapus Toko dari Plan?',
         html: `
             <p class="text-sm mb-2">Toko yang akan dihapus:</p>
-            <p class="font-bold text-base">${toko.customer_code} - ${toko.customer_name}</p>
-            <p class="text-xs text-gray-600 mt-2">Sales: ${getCleanSalesName(toko.Sales_Name)} | Hari: ${toko.Hari}</p>
+            <p class="font-bold text-base">${escapeHtml(toko.customer_code)} - ${escapeHtml(toko.customer_name)}</p>
+            <p class="text-xs text-gray-600 mt-2">Sales: ${escapeHtml(getCleanSalesName(toko.Sales_Name))} | Hari: ${escapeHtml(toko.Hari)}</p>
             <p class="text-xs text-red-600 mt-3">
                 <i class="fas fa-exclamation-triangle"></i> 
                 <strong>Warning:</strong> Toko akan dihapus dari plan. Aksi ini tidak bisa di-undo.

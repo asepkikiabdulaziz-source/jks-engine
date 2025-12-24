@@ -44,11 +44,23 @@ RBAC_ENABLED = os.getenv("RBAC_ENABLED", "false").lower() == "true"
 # Configure CryptContext dengan opsi untuk menghindari bug detection issue
 # Note: Warning tentang bcrypt version adalah known issue dan tidak mempengaruhi fungsionalitas
 try:
+    # Primary initialization with standard configuration
     pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 except Exception as e:
-    # Fallback jika ada masalah dengan initialization
-    logger.warning(f"Error initializing CryptContext: {e}, using default config")
-    pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+    # Real fallback: Try with minimal configuration if standard config fails
+    # This handles edge cases where deprecated="auto" might cause issues
+    logger.warning(f"Error initializing CryptContext with standard config: {e}, trying minimal config")
+    try:
+        # Fallback: Use minimal configuration without deprecated schemes
+        pwd_context = CryptContext(schemes=["bcrypt"], deprecated=[])
+    except Exception as fallback_error:
+        # If fallback also fails, this is a critical error - raise it
+        logger.error(f"CRITICAL: Failed to initialize CryptContext even with fallback config: {fallback_error}", exc_info=True)
+        raise RuntimeError(
+            f"Failed to initialize password hashing context. "
+            f"This is a critical error. Please check bcrypt installation and compatibility. "
+            f"Original error: {e}, Fallback error: {fallback_error}"
+        ) from fallback_error
 
 # Security for Bearer Token
 security = HTTPBearer()
