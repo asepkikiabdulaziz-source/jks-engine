@@ -43,6 +43,13 @@ RBAC_ENABLED = os.getenv("RBAC_ENABLED", "false").lower() == "true"
 # Password Hashing
 # Configure CryptContext dengan opsi untuk menghindari bug detection issue
 # Note: Warning tentang bcrypt version adalah known issue dan tidak mempengaruhi fungsionalitas
+# Suppress passlib's internal bcrypt version detection warning
+import warnings
+# Suppress warnings related to bcrypt version detection (known issue with passlib + bcrypt 4.x)
+warnings.filterwarnings("ignore", message=".*bcrypt.*__about__.*")
+warnings.filterwarnings("ignore", message=".*trapped.*error reading bcrypt version.*")
+warnings.filterwarnings("ignore", category=UserWarning, module="passlib")
+
 try:
     # Primary initialization with standard configuration
     pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -250,6 +257,16 @@ def decode_access_token(token: str) -> TokenData:
                 headers={"WWW-Authenticate": "Bearer"},
             )
         
+        # Extract permissions from payload
+        token_permissions = payload.get("permissions", [])
+        
+        # CRITICAL: Log permissions untuk debugging
+        login_code = payload.get("login_code", "unknown")
+        logger.info(f"[AUTH] decode_access_token: Decoding token for user {login_code}")
+        logger.info(f"[AUTH] decode_access_token: Permissions in payload: {token_permissions}")
+        logger.info(f"[AUTH] decode_access_token: Permissions type: {type(token_permissions)}")
+        logger.info(f"[AUTH] decode_access_token: Has '*' in permissions: {'*' in token_permissions if isinstance(token_permissions, list) else False}")
+        
         # Build TokenData from payload with default values for backward compatibility
         token_data = TokenData(
             user_id=user_id,
@@ -265,8 +282,16 @@ def decode_access_token(token: str) -> TokenData:
             can_filter_region=payload.get("can_filter_region", False),  # ⭐ ADDED
             can_filter_branch=payload.get("can_filter_branch", False),  # ⭐ ADDED
             can_filter_depo=payload.get("can_filter_depo", False),  # ⭐ ADDED
-            permissions=payload.get("permissions", [])
+            permissions=token_permissions
         )
+        
+        # Verify permissions are in TokenData
+        logger.info(f"[AUTH] decode_access_token: TokenData created - permissions: {token_data.permissions}")
+        logger.info(f"[AUTH] decode_access_token: TokenData has '*' in permissions: {'*' in token_data.permissions if isinstance(token_data.permissions, list) else False}")
+        if "*" in token_data.permissions:
+            logger.info(f"[AUTH] ⭐ Token decoded with WILDCARD permission '*' for user {token_data.login_code}")
+        else:
+            logger.debug(f"[AUTH] Token decoded with permissions: {token_data.permissions} for user {token_data.login_code}")
         
         return token_data
         
@@ -466,60 +491,6 @@ def validate_and_resolve_hierarchical_data(
         logger.error(f"Failed to validate hierarchical data for job_title '{job_title}': {e}", exc_info=True)
         raise HTTPException(500, f"Gagal validasi hierarchical data: {str(e)}")
 
-def calculate_switch_permissions(
-    region_id: Optional[str],
-    branch_id: Optional[str],
-    depo_id: Optional[str]
-) -> dict[str, bool]:
-    """
-    Calculate switch and filter permissions based on hierarchical values.
-    
-    ⚠️ DEPRECATED: Function ini sudah deprecated.
-    Gunakan calculate_switch_permissions_from_job_title() untuk database-driven logic.
-    
-    Function ini tetap ada untuk backward compatibility saja.
-    JANGAN gunakan untuk kode baru - akan dihapus di versi berikutnya.
-    
-    Rules:
-    - can_switch_region: region_id == "ALL"
-    - can_switch_branch: region_id == "ALL" OR branch_id == "ALL" OR branch_id is None
-    - can_switch_depo: region_id == "ALL" OR branch_id == "ALL" OR branch_id is None OR depo_id == "ALL" OR depo_id is None
-    - Filter permissions are same as switch permissions
-    
-    Args:
-        region_id: Region ID (can be None or "ALL")
-        branch_id: Branch ID (can be None or "ALL")
-        depo_id: Depo ID (can be None or "ALL")
-        
-    Returns:
-        Dict with can_switch_region, can_switch_branch, can_switch_depo,
-        can_filter_region, can_filter_branch, can_filter_depo
-    """
-    logger.warning("calculate_switch_permissions() is deprecated. Use calculate_switch_permissions_from_job_title() instead.")
-    can_switch_region = (region_id == ALL_REGION_ID)
-    
-    can_switch_branch = (
-        region_id == ALL_REGION_ID or 
-        branch_id == ALL_BRANCH_ID or 
-        branch_id is None
-    )
-    
-    can_switch_depo = (
-        region_id == ALL_REGION_ID or 
-        branch_id == ALL_BRANCH_ID or 
-        branch_id is None or
-        depo_id == ALL_DEPO_ID or 
-        depo_id is None
-    )
-    
-    return {
-        "can_switch_region": can_switch_region,
-        "can_switch_branch": can_switch_branch,
-        "can_switch_depo": can_switch_depo,
-        "can_filter_region": can_switch_region,  # Same as switch
-        "can_filter_branch": can_switch_branch,  # Same as switch
-        "can_filter_depo": can_switch_depo  # Same as switch
-    }
 
 
 def calculate_switch_permissions_from_job_title(
@@ -647,13 +618,13 @@ def get_user_permissions(role_level: str, spv_authority_type: Optional[str] = No
             raise ValueError(f"role_code '{role_code}' tidak memiliki permission yang valid")
         
         # Special case: jika ada "*" berarti semua permission
+        # CRITICAL: Jangan expand "*" menjadi semua permissions, biarkan "*" tetap ada
+        # check_permission() sudah handle "*" sebagai wildcard yang grant semua permissions
+        # Jika di-expand, token akan terlalu besar dan tidak efisien
+        # Jadi kita return ["*"] saja, dan check_permission akan handle wildcard check
         if "*" in permissions:
-            # Ambil semua permission dari ref_permission
-            all_perms_res = supabase.table("ref_permission").select("code").execute()
-            if all_perms_res.data:
-                permissions = [p.get('code') for p in all_perms_res.data if p.get('code')]
-            else:
-                return ["*"]  # Fallback jika ref_permission kosong
+            # Return ["*"] saja - check_permission() akan handle wildcard
+            return ["*"]
         
         return permissions
         
@@ -681,15 +652,33 @@ def check_permission(user: TokenData, required_permission: str) -> bool:
         - Wildcard "*" grants all permissions
         - RBAC_ENABLED hanya untuk logging/monitoring, tidak mempengaruhi permission check
     """
-    if not user or not user.permissions:
+    if not user:
+        logger.warning(f"[PERMISSION] check_permission: user is None")
         return False
     
+    user_permissions = getattr(user, "permissions", None)
+    if not user_permissions:
+        logger.warning(f"[PERMISSION] check_permission: user.permissions is empty for user {getattr(user, 'login_code', 'unknown')}")
+        return False
+    
+    # CRITICAL: Log untuk debugging
+    login_code = getattr(user, 'login_code', 'unknown')
+    logger.info(f"[PERMISSION] Checking permission '{required_permission}' for user {login_code}")
+    logger.info(f"[PERMISSION] User permissions: {user_permissions} (type: {type(user_permissions)})")
+    
     # Check for wildcard (admin has "*")
-    if "*" in user.permissions:
+    # CRITICAL: "*" grants ALL permissions - this should always pass
+    if "*" in user_permissions:
+        logger.info(f"[PERMISSION] ✅ User {login_code} has wildcard '*', granting permission '{required_permission}'")
         return True
     
     # Check for specific permission
-    return required_permission in user.permissions
+    has_permission = required_permission in user_permissions
+    if has_permission:
+        logger.info(f"[PERMISSION] ✅ User {login_code} has permission '{required_permission}'")
+    else:
+        logger.warning(f"[PERMISSION] ❌ User {login_code} does NOT have permission '{required_permission}'. Available: {user_permissions}")
+    return has_permission
 
 
 def require_permission(required_permission: str):
@@ -753,9 +742,22 @@ async def get_current_user(
     Raises:
         HTTPException 401: If token is missing, invalid, or expired
     """
-    token = credentials.credentials
-    user = decode_access_token(token)
-    return user
+    try:
+        token = credentials.credentials
+        logger.info(f"[AUTH] get_current_user: Extracting token (length: {len(token) if token else 0})")
+        user = decode_access_token(token)
+        logger.info(f"[AUTH] get_current_user: Token decoded successfully for user {user.login_code}")
+        return user
+    except HTTPException as e:
+        logger.error(f"[AUTH] get_current_user: HTTPException - {e.status_code}: {e.detail}")
+        raise
+    except Exception as e:
+        logger.error(f"[AUTH] get_current_user: Unexpected error - {type(e).__name__}: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 async def get_current_user_optional(

@@ -5,7 +5,7 @@ Moved out of app/main.py to keep bootstrap thin.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,6 +18,47 @@ from app.core.logger import logger
 
 
 router = APIRouter(prefix="/api", tags=["Dashboard"])
+
+
+@router.get("/regions")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def get_regions(request: Request, current_user=Depends(get_current_user)):
+    """
+    Get list of regions with depo count (alias for /api/auth/regions).
+    Used by region switcher in auth.js.
+    """
+    if not check_permission(current_user, "data.view"):
+        raise HTTPException(403, "Permission denied. Required: data.view")
+    try:
+        supabase = get_supabase()
+        regions_res = supabase.table("master_regions").select("region_id, region_name").execute()
+        if not regions_res.data:
+            return {"status": "success", "regions": []}
+        depo_counts = {}
+        try:
+            depos_res = supabase.table("master_depos").select("depo_id, branch_id").execute()
+            if depos_res.data:
+                branch_ids = [d.get("branch_id") for d in depos_res.data if d.get("branch_id")]
+                if branch_ids:
+                    branches_res = supabase.table("master_branches").select("branch_id, region_id").in_("branch_id", branch_ids).execute()
+                    branch_to_region = {b.get("branch_id"): b.get("region_id") for b in (branches_res.data or []) if b.get("branch_id") and b.get("region_id")}
+                    region_ids = [branch_to_region.get(d.get("branch_id")) for d in depos_res.data if d.get("branch_id") and branch_to_region.get(d.get("branch_id"))]
+                    depo_counts = dict(Counter(region_ids))
+        except Exception:
+            depo_counts = {}
+        regions = []
+        for r in regions_res.data:
+            rid, rname = r.get("region_id"), r.get("region_name")
+            if not rid or not rname:
+                continue
+            regions.append({"region_id": rid, "region_name": rname, "depo_count": depo_counts.get(rid, 0)})
+        regions.sort(key=lambda x: x.get("region_name", ""))
+        return {"status": "success", "regions": regions}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"get_regions failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to load regions: {str(e)}")
 
 
 @router.get("/health")
@@ -109,8 +150,21 @@ def get_portal_apps(request: Request, current_user=Depends(get_current_user)):
     Requires admin.view permission (or can use data.view as fallback).
     """
     # Check permission - allow admin.view or data.view
-    if not check_permission(current_user, "admin.view") and not check_permission(current_user, "data.view"):
+    # Follow reference pattern: simple check_permission calls
+    # check_permission already handles wildcard "*" internally
+    logger.info(f"[PORTAL/APPS] Request received from user {getattr(current_user, 'login_code', 'unknown')}")
+    logger.info(f"[PORTAL/APPS] User permissions: {getattr(current_user, 'permissions', [])}")
+    
+    has_admin_view = check_permission(current_user, "admin.view")
+    has_data_view = check_permission(current_user, "data.view")
+    
+    logger.info(f"[PORTAL/APPS] Permission check results: admin.view={has_admin_view}, data.view={has_data_view}")
+    
+    if not has_admin_view and not has_data_view:
+        logger.warning(f"[PORTAL/APPS] ❌ Permission denied for user {getattr(current_user, 'login_code', 'unknown')}")
         raise HTTPException(403, "Permission denied. Required: admin.view or data.view")
+    
+    logger.info(f"[PORTAL/APPS] ✅ Access granted")
     
     try:
         supabase = get_supabase()

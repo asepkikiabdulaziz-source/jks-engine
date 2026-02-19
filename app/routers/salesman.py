@@ -1169,22 +1169,27 @@ def get_team_strategy_config(
             # Use default values (standard_team_config removed)
             std_config = {}
             
+            # ✅ personnel default = assigned count agar sama dengan "Jml Sales" di Division Summary (angka bawah)
+            # User bisa edit MPP di form sampai max active_slots jika ingin pakai slot vacant juga.
+            assigned_count = stats["assigned"]
+            active_slots_count = stats["active_slots"]
             team_configs.append({
                 "team_type": team_type,
                 "flags": [team_type],  # TeamConfig.flags expects List[str]
-                "personnel": stats["active_slots"],  # ✅ Engine menghitung semua ACTIVE slots (assigned + vacant)
+                "personnel": assigned_count,  # Default = assigned (sama dengan Jml Sales di Division Summary)
+                "active_slots": active_slots_count,  # Max MPP yang bisa dipakai (assigned + vacant)
                 "total_slots": stats["total_slots"],
                 "vacant_slots": stats["vacant"],
-                # Default strategy: BLOCKING (works for both CURRENT and NEXT engine)
-                "strategy": std_config.get("strategy", "BLOCKING"),
+                # Default strategy: NATURAL (works for both CURRENT and NEXT engine)
+                "strategy": std_config.get("strategy", "NATURAL"),
                 "cycle": std_config.get("cycle", "WEEKLY"),
                 # New mix-and-match defaults (aligned with TeamConfig model)
                 "admin_lock": "TOKO",  # Default: TOKO (was "NONE" in legacy)
-                "split_direction": "VERTICAL",  # Default: VERTICAL (was "NORTH_SOUTH" in legacy)
+                "split_direction": "VERTICAL",  # For FLEET linear slicing fallback
                 "balance_ratio": 0.8,
                 # Legacy fields (kept for backward compatibility with CURRENT engine)
                 "lock_level": "TOKO",  # Alias for admin_lock (was "NONE" in legacy)
-                "split_dir": "Utara-Selatan",  # Legacy format (CURRENT engine expects this)
+                "split_dir": "Utara-Selatan",  # Legacy format (FLEET split direction)
                 "work_days": std_config.get("work_days", 6),
                 "std_stores_per_salesman": std_config.get("std_stores_per_salesman"),
                 "description": std_config.get("description"),

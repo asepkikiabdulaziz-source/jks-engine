@@ -1,6 +1,42 @@
-body { 
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Inter', 'Helvetica Neue', Arial, sans-serif;
-    background: #f8fafc;
+:root {
+    /* Color Palette - Zinc-based Neutral */
+    --color-bg-body: #f8fafc;
+    --color-bg-card: #ffffff;
+    --color-bg-subtle: #f4f4f5;
+    /* zinc-100 */
+
+    --color-text-main: #18181b;
+    /* zinc-900 */
+    --color-text-muted: #71717a;
+    /* zinc-500 */
+
+    --color-primary: #18181b;
+    /* zinc-900 */
+    --color-primary-hover: #27272a;
+    /* zinc-800 */
+
+    --color-border: #e4e4e7;
+    /* zinc-200 */
+
+    /* Semantic Colors */
+    --color-accent: #3b82f6;
+    /* blue-500 */
+    --color-success: #22c55e;
+    /* green-500 */
+    --color-warning: #f59e0b;
+    /* amber-500 */
+    --color-danger: #ef4444;
+    /* red-500 */
+
+    /* Spacing & Layout */
+    --header-height: 64px;
+    --sidebar-width: 18rem;
+}
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--color-bg-body);
+    color: var(--color-text-main);
     font-size: 13px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -15,14 +51,16 @@ body {
 .team-grid-20 {
     display: grid;
     grid-template-columns: repeat(20, minmax(0, 1fr));
-    gap: 0.5rem; /* matches gap-2 */
+    gap: 0.5rem;
+    /* matches gap-2 */
     align-items: center;
 }
 
 .team-grid-18 {
     display: grid;
     grid-template-columns: repeat(18, minmax(0, 1fr));
-    gap: 0.5rem; /* matches gap-2 */
+    gap: 0.5rem;
+    /* matches gap-2 */
     align-items: center;
 }
 
@@ -31,12 +69,47 @@ section[id^="view-"] {
     z-index: 10;
 }
 
-section[id^="view-"].hidden {
-    display: none !important;
+/* Component Classes */
+.card {
+    background-color: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    /* rounded-xl */
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 
-/* --- MODAL DISPLAY FIX --- */
-/* Ensure hidden modals stay hidden on page refresh */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    font-weight: 500;
+    font-size: 0.875rem;
+    border-radius: 0.5rem;
+    transition: all 0.2s;
+    cursor: pointer;
+}
+
+.btn-primary {
+    background-color: var(--color-primary);
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: var(--color-primary-hover);
+}
+
+.btn-outline {
+    background-color: transparent;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-main);
+}
+
+.btn-outline:hover {
+    background-color: var(--color-bg-subtle);
+}
+
+/* Modals */
 .hidden {
     display: none !important;
 }
@@ -49,39 +122,56 @@ section[id^="view-"].hidden {
     display: none !important;
 }
 
-.sidebar-item { 
-    transition: all 0.15s ease; 
-    border-left: 3px solid transparent; 
+.sidebar-item {
+    transition: all 0.15s ease;
+    border-left: 3px solid transparent;
     cursor: pointer;
     font-size: 13px;
     font-weight: 500;
     letter-spacing: -0.01em;
 }
-.sidebar-item:hover, .sidebar-item.active { 
-    background: #1e293b; 
-    border-left-color: #3b82f6; 
-    color: white; 
+
+.sidebar-item:hover,
+.sidebar-item.active {
+    background: #1e293b;
+    border-left-color: #3b82f6;
+    color: white;
 }
 
-.map-container { height: 100%; width: 100%; z-index: 1; }
-.checkbox-group { max-height: 120px; overflow-y: auto; border: 1px solid #e2e8f0; padding: 0.5rem; background: white; border-radius: 0.375rem; }
+.map-container {
+    height: 100%;
+    width: 100%;
+    z-index: 1;
+}
+
+.checkbox-group {
+    max-height: 120px;
+    overflow-y: auto;
+    border: 1px solid #e2e8f0;
+    padding: 0.5rem;
+    background: white;
+    border-radius: 0.375rem;
+}
 
 /* --- UMUM TABLE STYLES --- */
-.matrix-table { 
-    width: 100%; 
-    border-collapse: collapse; 
+.matrix-table {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 12px;
     background: white;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
-.matrix-table th, .matrix-table td { 
+
+.matrix-table th,
+.matrix-table td {
     border: 1px solid #e2e8f0;
     padding: 6px 8px;
     vertical-align: middle;
     line-height: 1.4;
     color: #1e293b;
 }
-.matrix-table thead th { 
+
+.matrix-table thead th {
     background-color: #475569;
     font-weight: 600;
     color: white;
@@ -96,7 +186,7 @@ section[id^="view-"].hidden {
 }
 
 /* --- KHUSUS MATRIKS SALES (BEBAN) --- */
-table.sales-matrix { 
+table.sales-matrix {
     table-layout: fixed;
 }
 
@@ -107,29 +197,29 @@ table.sales-matrix tbody tr:nth-child(even):not(.bg-sales-header):not(.bg-role-h
 
 /* 1. Kolom Salesman */
 table.sales-matrix thead tr:first-child th:nth-child(1),
-table.sales-matrix tbody td:nth-child(1) { 
-    width: 20%; 
-    text-align: left; 
+table.sales-matrix tbody td:nth-child(1) {
+    width: 20%;
+    text-align: left;
     font-weight: 600;
     padding-left: 10px;
     font-size: 12px;
-} 
+}
 
 /* 2. Kolom Hari */
 table.sales-matrix thead tr:nth-child(2) th,
-table.sales-matrix tbody td:nth-child(n+2):nth-child(-n+7) { 
-    width: 12%; 
-    text-align: center !important; 
+table.sales-matrix tbody td:nth-child(n+2):nth-child(-n+7) {
+    width: 12%;
+    text-align: center !important;
     vertical-align: top !important;
     font-size: 11px !important;
-} 
+}
 
 /* Better kelurahan name wrapping */
 table.sales-matrix tbody td:nth-child(n+2):nth-child(-n+7) {
     line-height: 1.35 !important;
     word-break: break-word;
     padding: 5px 4px !important;
-} 
+}
 
 /* 3. Kolom Total */
 table.sales-matrix thead tr:first-child th:last-child {
@@ -145,11 +235,11 @@ table.sales-matrix thead tr:first-child th:last-child {
 }
 
 /* Body Total cells */
-table.sales-matrix tbody td:last-child { 
+table.sales-matrix tbody td:last-child {
     width: 70px !important;
     min-width: 70px;
     max-width: 70px;
-    text-align: center !important; 
+    text-align: center !important;
     font-weight: 600;
     vertical-align: middle !important;
     background-color: #f1f5f9 !important;
@@ -173,14 +263,16 @@ table.sales-matrix tbody tr.bg-slate-800 td {
 }
 
 /* --- KHUSUS MATRIKS KELURAHAN (COVERAGE) --- */
-table.kelurahan-matrix { 
+table.kelurahan-matrix {
     table-layout: auto;
     font-size: 12px;
 }
-table.kelurahan-matrix td { 
+
+table.kelurahan-matrix td {
     white-space: nowrap;
     padding: 5px 8px;
 }
+
 table.kelurahan-matrix th {
     background-color: #475569;
     color: white;
@@ -189,46 +281,52 @@ table.kelurahan-matrix th {
 }
 
 /* Highlight & Collapsible Styles */
-.bg-role-header { 
+.bg-role-header {
     background-color: #e0e7ff;
     color: #334155;
     font-weight: 600;
     font-size: 12px;
-} 
-.bg-sales-header { 
+}
+
+.bg-sales-header {
     background-color: #f8fafc;
     font-weight: 600;
     color: #1e293b;
     border-top: 1px solid #e2e8f0;
     font-size: 12px;
-} 
-.bg-cycle-row { 
-    background-color: #ffffff; 
+}
+
+.bg-cycle-row {
+    background-color: #ffffff;
     color: #475569;
     font-size: 11px;
     font-weight: 500;
-} 
-.bg-gray-100 { 
+}
+
+.bg-gray-100 {
     background-color: #f9fafb;
 }
 
-.collapsible-header { 
-    cursor: pointer; 
-    user-select: none; 
+.collapsible-header {
+    cursor: pointer;
+    user-select: none;
     transition: all 0.15s ease;
     font-weight: 600;
     font-size: 12px;
 }
-.collapsible-header:hover { 
+
+.collapsible-header:hover {
     background-color: #f1f5f9;
     transform: scale(1.002);
 }
-.collapsible-header i.fa-angle-right { 
+
+.collapsible-header i.fa-angle-right {
     transition: transform 0.15s;
     color: #64748b;
 }
-.collapsible-header.expanded i.fa-angle-right { 
-    transform: rotate(90deg); 
+
+.collapsible-header.expanded i.fa-angle-right {
+    transform: rotate(90deg);
 }
 
 /* Map Layout */
@@ -272,7 +370,7 @@ table.kelurahan-matrix th {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
 /* Store Card - Compact */
@@ -326,7 +424,7 @@ table.kelurahan-matrix th {
 }
 
 .filter-btn:hover {
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .dropdown-open {
@@ -365,7 +463,7 @@ table.kelurahan-matrix th {
 /* Depo popup styling */
 .depo-popup .leaflet-popup-content-wrapper {
     border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 
 .depo-popup .leaflet-popup-content {
@@ -380,7 +478,7 @@ table.kelurahan-matrix th {
     border-radius: 4px;
     padding: 6px 10px;
     font-size: 11px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     text-align: center;
 }
 
@@ -420,7 +518,12 @@ table.kelurahan-matrix th {
 }
 
 /* Professional Typography Overrides */
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 1.3;
@@ -434,7 +537,9 @@ button {
 }
 
 /* Compact Form Elements */
-input, select, textarea {
+input,
+select,
+textarea {
     font-size: 12px;
     line-height: 1.5;
 }

@@ -12,6 +12,17 @@ _supabase_client: Optional[Client] = None
 _supabase_client_init_failed: bool = False
 
 
+def reset_supabase_client() -> None:
+    """
+    Clear the cached client so the next request gets a fresh connection.
+    Call this when you get a connection error (e.g. Server disconnected) to retry with new client.
+    """
+    global _supabase_client, _supabase_client_init_failed
+    _supabase_client = None
+    _supabase_client_init_failed = False
+    logger.info("Supabase client reset (next request will create new connection)")
+
+
 def get_supabase() -> Client:
     """
     Process-wide Supabase client singleton.

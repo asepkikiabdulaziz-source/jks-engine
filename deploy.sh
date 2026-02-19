@@ -98,17 +98,16 @@ print_success "Image pushed"
 
 # Step 8: Deploy to Cloud Run
 print_step "Step 8: Deploying to Cloud Run..."
+print_warning "Pastikan sudah jalankan: ./setup-secrets.sh (secrets di Secret Manager)"
 
-# Check if service exists
-if gcloud run services describe $SERVICE_NAME --region=$REGION &> /dev/null; then
-    print_warning "Service sudah ada, akan di-update..."
-    UPDATE_FLAG="--update-env-vars"
+# Env vars (ALLOWED_ORIGINS: set manual atau export ALLOWED_ORIGINS sebelum deploy)
+ENV_VARS="ENVIRONMENT=production,LOG_LEVEL=INFO"
+if [ -n "$ALLOWED_ORIGINS" ]; then
+    ENV_VARS="${ENV_VARS},ALLOWED_ORIGINS=${ALLOWED_ORIGINS}"
 else
-    print_warning "Service baru, akan di-create..."
-    UPDATE_FLAG="--set-env-vars"
+    print_warning "ALLOWED_ORIGINS tidak di-set. Setelah deploy, update via Console atau: gcloud run services update $SERVICE_NAME --region=$REGION --set-env-vars ALLOWED_ORIGINS=https://[url-service].run.app"
 fi
 
-# Deploy command
 gcloud run deploy $SERVICE_NAME \
     --image ${IMAGE_NAME}:latest \
     --region $REGION \
@@ -121,7 +120,8 @@ gcloud run deploy $SERVICE_NAME \
     --max-instances 10 \
     --timeout 300 \
     --concurrency 80 \
-    $UPDATE_FLAG "ENVIRONMENT=production,LOG_LEVEL=INFO" \
+    --set-env-vars "$ENV_VARS" \
+    --set-secrets "SUPABASE_URL=supabase-url:latest,SUPABASE_ANON_KEY=supabase-anon-key:latest,SUPABASE_SERVICE_ROLE_KEY=supabase-service-key:latest,SECRET_KEY=secret-key:latest" \
     --quiet
 
 print_success "Deployment completed!"

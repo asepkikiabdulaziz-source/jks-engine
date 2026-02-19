@@ -98,17 +98,17 @@ class RoutingStrategy(str, Enum):
     
     Each strategy uses different clustering algorithms:
     - NATURAL: Distance-only clustering (no directional bias)
-    - BLOCKING: Directional clustering (Vertical or Horizontal split)
-    - CROSSDOCK: Proximity-to-depot / logistics-style grouping (placeholder)
     - SECTOR: Sector-based slices from depot (bearing-based)
       - SECTOR SEQUENTIAL: Sequential slice assignment
       - SECTOR ALTERNATING: Alternating slice assignment
+    - TRAFFIC: Star pattern from depot (haversine distance)
+    - ROAD: Road-following via OSRM (driving distance, TSP on road network)
     """
     NATURAL = "NATURAL"
-    BLOCKING = "BLOCKING"
-    CROSSDOCK = "CROSSDOCK"
     SECTOR = "SECTOR"
-    
+    TRAFFIC = "TRAFFIC"
+    ROAD = "ROAD"
+
     # Legacy support (backward compatibility)
     PIZZA = "SECTOR"  # Alias for SECTOR
 

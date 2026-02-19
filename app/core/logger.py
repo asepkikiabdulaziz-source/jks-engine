@@ -29,6 +29,12 @@ def setup_logger(name: str = "jks_api") -> logging.Logger:
     log_level = getattr(logging, settings.log_level.upper(), logging.INFO)
     logger.setLevel(log_level)
     
+    # Suppress passlib's bcrypt version detection warning (known issue, non-critical)
+    # This warning occurs because passlib tries to read bcrypt.__about__.__version__
+    # but newer bcrypt versions don't have __about__ attribute
+    passlib_logger = logging.getLogger("passlib")
+    passlib_logger.setLevel(logging.ERROR)  # Only show errors, suppress warnings
+    
     # Create logs directory if it doesn't exist
     log_file_path = Path(settings.log_file)
     log_file_path.parent.mkdir(parents=True, exist_ok=True)

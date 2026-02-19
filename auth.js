@@ -62,7 +62,7 @@ class AuthManager {
     getUser() {
         const userStr = localStorage.getItem(this.USER_KEY);
         if (!userStr) return null;
-        
+
         try {
             return JSON.parse(userStr);
         } catch (e) {
@@ -157,14 +157,14 @@ class AuthManager {
     isAuthenticated() {
         const token = this.getToken();
         const user = this.getUser();
-        
+
         if (!token || !user) {
             return false;
         }
 
         // TODO: Optionally decode JWT and check expiration
         // For now, we rely on backend to return 401 if token is expired
-        
+
         return true;
     }
 
@@ -319,14 +319,14 @@ class AuthManager {
      */
     logout() {
         console.log('[AUTH] Logging out user');
-        
+
         try {
             // Clear all stored data FIRST (before redirect)
             this.clearToken();
             this.clearUser();
             this.clearSelectedDepo();
             this.clearSelectedRegion();
-            
+
             // Small delay to ensure localStorage is cleared
             setTimeout(() => {
                 // Force redirect (use replace instead of href to prevent back button)
@@ -350,10 +350,10 @@ class AuthManager {
      */
     applyPermissions() {
         const elementsWithPermissions = document.querySelectorAll('[data-requires]');
-        
+
         elementsWithPermissions.forEach(element => {
             const requiredPermission = element.getAttribute('data-requires');
-            
+
             if (!this.hasPermission(requiredPermission)) {
                 // Hide element if user doesn't have permission
                 element.style.display = 'none';
@@ -376,7 +376,7 @@ class AuthManager {
 
         const regionName = this.getUserRegion();
         const depoId = this.getUserDepo();
-        
+
         element.innerHTML = `
             <div class="flex items-center gap-3">
                 ${user.can_switch_region ? `
@@ -451,17 +451,17 @@ class AuthManager {
             if (!response.ok) throw new Error('Failed to load depos');
 
             let depos = await response.json();
-            
+
             // Filter depos by region (if not ALL)
             if (currentRegion && currentRegion !== 'ALL') {
                 console.log('[AUTH] Filtering depos by region:', currentRegion);
                 depos = depos.filter(d => d.region_name === currentRegion);
             }
-            
+
             // Populate dropdown
             switcher.innerHTML = '';
             console.log('[AUTH] Current depo for switcher:', currentDepo, 'Region:', currentRegion);
-            
+
             // Add "ALL" option if applicable (SUPERADMIN or MANAGER)
             if (user && (user.can_switch_depo || user.can_filter_depo)) {
                 const allOption = document.createElement('option');
@@ -471,7 +471,7 @@ class AuthManager {
                     allOption.selected = true;
                 }
                 switcher.appendChild(allOption);
-                
+
                 // Add separator
                 if (depos.length > 0) {
                     const separator = document.createElement('option');
@@ -480,23 +480,23 @@ class AuthManager {
                     switcher.appendChild(separator);
                 }
             }
-            
+
             // Add specific depos
             let foundCurrent = (currentDepo === 'ALL');
             depos.forEach(depo => {
                 const option = document.createElement('option');
                 option.value = depo.depo_id;
                 option.textContent = `${depo.depo_name}${currentRegion === 'ALL' ? ` (${depo.region_name})` : ''}`;
-                
+
                 // Mark as selected if this is the current depo
                 if (depo.depo_id === currentDepo) {
                     option.selected = true;
                     foundCurrent = true;
                 }
-                
+
                 switcher.appendChild(option);
             });
-            
+
             // Fallback: if current depo not found in list and not "ALL", select first
             if (!foundCurrent && depos.length > 0) {
                 console.warn('[AUTH] Current depo not found in list, selecting first depo');
@@ -507,13 +507,13 @@ class AuthManager {
             switcher.addEventListener('change', (e) => {
                 const newDepo = e.target.value;
                 const oldDepo = this.getUserDepo();
-                
+
                 if (newDepo === oldDepo) return; // No change
-                
+
                 this.setSelectedDepo(newDepo);
-                
+
                 console.log(`[AUTH] Depo switched: ${oldDepo} -> ${newDepo}`);
-                
+
                 // Dispatch custom event for main.js to listen
                 console.log('[AUTH] About to dispatch depo-changed event');
                 window.dispatchEvent(new CustomEvent('depo-changed', {
@@ -543,14 +543,14 @@ class AuthManager {
                 console.warn('[AUTH] No token available for region switcher');
                 return;
             }
-            
-            const response = await fetch('/api/auth/regions', {
+
+            const response = await fetch('/api/regions', {
                 headers: {
                     'Authorization': `Bearer ${token}`,
                     'Content-Type': 'application/json'
                 }
             });
-            
+
             if (!response.ok) {
                 const errorText = await response.text();
                 console.error('[AUTH] Failed to load regions:', response.status, errorText);
@@ -562,14 +562,14 @@ class AuthManager {
                 console.error('[AUTH] Invalid regions response:', data);
                 throw new Error('Invalid regions response format');
             }
-            
+
             const regions = data.regions || [];
-            
+
             // Populate dropdown
             switcher.innerHTML = '';
             const currentRegion = this.getUserRegion();
             console.log('[AUTH] Current region for switcher:', currentRegion);
-            
+
             // Add "ALL" option first
             const allOption = document.createElement('option');
             allOption.value = 'ALL';
@@ -578,26 +578,26 @@ class AuthManager {
                 allOption.selected = true;
             }
             switcher.appendChild(allOption);
-            
+
             // Add separator
             const separator = document.createElement('option');
             separator.disabled = true;
             separator.textContent = '───────────';
             switcher.appendChild(separator);
-            
+
             // Add specific regions
             let foundCurrent = (currentRegion === 'ALL');
             regions.forEach(region => {
                 const option = document.createElement('option');
                 option.value = region.region_name;
                 option.textContent = `${region.region_name} (${region.depo_count} depos)`;
-                
+
                 // Mark as selected if this is the current region
                 if (region.region_name === currentRegion) {
                     option.selected = true;
                     foundCurrent = true;
                 }
-                
+
                 switcher.appendChild(option);
             });
 
@@ -605,21 +605,21 @@ class AuthManager {
             switcher.addEventListener('change', (e) => {
                 const newRegion = e.target.value;
                 const oldRegion = this.getUserRegion();
-                
+
                 if (newRegion === oldRegion) return; // No change
-                
+
                 this.setSelectedRegion(newRegion);
-                
+
                 console.log(`[AUTH] Region switched: ${oldRegion} -> ${newRegion}`);
-                
+
                 // Clear selected depo (because region changed)
                 this.clearSelectedDepo();
-                
+
                 // Dispatch custom event for main.js to listen
                 window.dispatchEvent(new CustomEvent('region-changed', {
                     detail: { regionName: newRegion, oldRegionName: oldRegion }
                 }));
-                
+
                 // Refresh depo switcher with new region
                 this.setupDepoSwitcher();
             });
@@ -643,10 +643,11 @@ class AuthManager {
 // ========================================
 
 // Create global auth instance
-const auth = new AuthManager();
+const auth = new AuthManager(); // Local scope if module
 
-// Export for ES6 modules (if needed)
-if (typeof module !== 'undefined' && module.exports) {
-    module.exports = AuthManager;
-}
+// Explicitly expose to window for global access
+window.auth = auth;
+
+// Export for ES6 modules
+export default auth;
 

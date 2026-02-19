@@ -20,7 +20,6 @@ from app.auth import (
     check_permission,
     get_password_hash,
     validate_and_resolve_hierarchical_data,
-    calculate_switch_permissions,
     SECRET_KEY,
     ALGORITHM
 )
@@ -89,6 +88,14 @@ def _authenticate_user(user_input: str, password: str) -> Dict[str, Any]:
     
     user_data = user_res.data[0]
     
+    # Log user data untuk debugging (tanpa password)
+    # NOTE: role_level dari database mungkin None, jadi kita log keduanya
+    # role_level yang sebenarnya akan di-set dari job_title di _extract_and_validate_user_data
+    db_role_level = user_data.get('role_level')
+    job_title = user_data.get('job_title')
+    effective_role_level = job_title if job_title else db_role_level
+    logger.info(f"[LOGIN] User data from view_auth_session: email={user_data.get('email')}, login_code={user_data.get('login_code')}, db_role_level={db_role_level}, job_title={job_title}, effective_role_level={effective_role_level}")
+    
     # Step 3: Ambil email dari hasil lookup
     email_from_db = user_data.get('email')
     login_code_from_db = user_data.get('login_code')
@@ -151,10 +158,6 @@ def _extract_and_validate_user_data(user_data: Dict[str, Any]) -> Dict[str, Any]
     if not full_name:
         raise HTTPException(400, "Data user tidak lengkap: full_name tidak ditemukan")
     
-    role_level = user_data.get('role_level')
-    if not role_level:
-        raise HTTPException(400, "Data user tidak lengkap: role_level tidak ditemukan")
-    
     email_from_db = user_data.get('email')
     login_code_from_db = user_data.get('login_code')
     region_id = user_data.get('region_id')
@@ -162,8 +165,16 @@ def _extract_and_validate_user_data(user_data: Dict[str, Any]) -> Dict[str, Any]
     branch_id = user_data.get('branch_id')
     nik = user_data.get('nik')
     
-    # Extract job_title (WAJIB, tidak ada fallback)
+    # Extract job_title (WAJIB, tidak ada fallback) - ini adalah source of truth
     job_title = _extract_job_title(user_data, login_code_from_db)
+    
+    # role_level = job_title (tidak ada fallback, langsung tetapkan)
+    # CRITICAL: role_level dari database mungkin None, jadi kita selalu gunakan job_title
+    role_level = job_title
+    
+    # Log untuk debugging
+    if user_data.get('role_level') is None:
+        logger.warning(f"[AUTH] role_level from database is None for user {login_code_from_db}, using job_title '{job_title}' as role_level")
     
     return {
         'email': email_from_db,
@@ -183,14 +194,28 @@ def _calculate_user_permissions(role_level: str, job_title: str) -> Tuple[List[s
     Step 6-7: Calculate user permissions and derive SPV authority type.
     
     Args:
-        role_level: User's role_level from database
+        role_level: User's role_level from database (should be set from job_title in _extract_and_validate_user_data)
         job_title: User's job_title (resolved)
         
     Returns:
         Tuple of (permissions list, spv_authority_type)
+        
+    Raises:
+        HTTPException(400): If role_level is None or empty
     """
-    # Step 6: Langsung pakai role_level dari database (tidak perlu mapping)
-    role = role_level  # Langsung pakai role_level, tidak perlu mapping
+    # CRITICAL: role_level should never be None at this point
+    # It should have been set to job_title in _extract_and_validate_user_data
+    if not role_level or role_level is None:
+        logger.error(f"[AUTH] CRITICAL: role_level is None or empty! job_title={job_title}")
+        # Fallback: use job_title as role_level (should have been done in _extract_and_validate_user_data)
+        if job_title:
+            logger.warning(f"[AUTH] Using job_title as role_level fallback: {job_title}")
+            role_level = job_title
+        else:
+            raise HTTPException(400, "role_level tidak valid. Pastikan user memiliki job_title yang valid.")
+    
+    # Step 6: Langsung pakai role_level (tidak perlu mapping)
+    role = role_level
     
     # Step 7: Determine permissions dari database
     # Derive SPV authority type from job_title if possible (best-effort)
@@ -204,7 +229,24 @@ def _calculate_user_permissions(role_level: str, job_title: str) -> Tuple[List[s
     except Exception:
         spv_authority_type = None
     
-    permissions = get_user_permissions(role_level, spv_authority_type)
+    try:
+        logger.info(f"[AUTH] Getting permissions for role_level='{role_level}', job_title='{job_title}', spv_authority_type={spv_authority_type}")
+        permissions = get_user_permissions(role_level, spv_authority_type)
+        logger.info(f"[AUTH] Permissions loaded: {permissions}")
+        
+        # CRITICAL: Log jika permission "*" ditemukan
+        if "*" in permissions:
+            logger.info(f"[AUTH] ⭐ WILDCARD PERMISSION '*' DETECTED for role_level '{role_level}' - user will have ALL permissions")
+        
+    except ValueError as e:
+        # If permissions not found, log error and raise HTTPException
+        logger.error(f"[AUTH] Failed to get permissions for role_level '{role_level}': {e}")
+        raise HTTPException(
+            400, 
+            f"Gagal mengambil permissions untuk role '{role_level}'. "
+            f"Pastikan role '{role_level}' ada di ref_role_permission. "
+            f"Error: {str(e)}"
+        )
     
     return permissions, spv_authority_type
 
@@ -871,7 +913,9 @@ def login(request: Request, payload: LoginRequest):
             user_info['job_title'], user_info.get('region_id'), user_info.get('branch_id'), user_info.get('depo_id')
         )
         token_data = _build_token_data(user_info, permissions, spv_authority_type, region_name, final_depo_id, switch_perms)
+        logger.info(f"[LOGIN] Token data built with permissions: {token_data.get('permissions', [])}")
         access_token = create_access_token(token_data)
+        logger.info(f"[LOGIN] Access token created successfully for user {user_info.get('login_code')}")
         user_profile = _build_user_profile(user_info, permissions, spv_authority_type, region_name, final_depo_id, switch_perms)
         response_data = _build_login_response(access_token, user_profile)
         filtered_apps = _filter_portal_apps(user_info['role_level'], user_info['job_title'])
@@ -936,10 +980,6 @@ def get_current_user_info(
     if not full_name:
         raise HTTPException(400, "Data user tidak lengkap: full_name tidak ditemukan")
     
-    role_level = user_data.get('role_level')
-    if not role_level:
-        raise HTTPException(400, "Data user tidak lengkap: role_level tidak ditemukan")
-    
     region_id = user_data.get('region_id')
     depo_id = user_data.get('depo_id')
     branch_id = user_data.get('branch_id')
@@ -948,12 +988,20 @@ def get_current_user_info(
     login_code_from_db = user_data.get('login_code')
     job_title = user_data.get('job_title')  # ✅ Ambil langsung dari field job_title (WAJIB, tidak boleh NULL)
     
-    # Langsung pakai role_level dari database (tidak perlu mapping)
-    role = role_level
-    
     # Validasi: job_title wajib ada (WAJIB, tidak ada fallback)
     if not job_title:
         raise HTTPException(400, "Data user tidak lengkap: job_title tidak ditemukan. User harus punya assignment aktif dengan job_title yang valid.")
+    
+    # CRITICAL: role_level SELALU di-set dari job_title, bukan dari database field role_level
+    # Ini adalah source of truth - job_title menentukan role_level
+    role_level = job_title
+    
+    # Log user data untuk debugging (setelah role_level di-set dari job_title)
+    db_role_level = user_data.get('role_level')  # Hanya untuk logging, tidak digunakan
+    logger.info(f"[AUTH/ME] User data from view_auth_session: email={email_from_db}, login_code={login_code_from_db}, db_role_level={db_role_level}, job_title={job_title}, effective_role_level={role_level}")
+    
+    # Langsung pakai role_level (yang sudah di-set dari job_title)
+    role = role_level
     region_name, final_depo_id = validate_and_resolve_hierarchical_data(
         job_title, region_id, depo_id, branch_id
     )
@@ -1304,39 +1352,96 @@ def mass_migrate(
     """
     Migrate multiple users ke Supabase Auth dalam batch.
     Hanya ADMIN_HQ yang bisa akses (permission: employee.reset_password).
+    
+    Optimized untuk handle 2000+ users dengan batch processing.
     """
     try:
         # Check permission
         if not check_permission(current_user, "employee.reset_password"):
             raise HTTPException(403, "Permission denied. Required: employee.reset_password")
         
-        # Get all employees data
-        employees_res = supabase.table("master_employee").select("nik, full_name, email, auth_migrated, auth_user_id").in_("nik", payload.nik_list).execute()
+        total_niks = len(payload.nik_list)
+        logger.info(f"[MASS-MIGRATE] Starting migration for {total_niks} employees")
+        logger.info(f"[MASS-MIGRATE] Force reset: {payload.force_reset}, Dry run: {payload.dry_run}")
+        
+        # Batch processing: Query employees in chunks (Supabase has limit on IN clause)
+        BATCH_SIZE = 500  # Process 500 NIKs at a time
+        all_employees = []
+        
+        for i in range(0, total_niks, BATCH_SIZE):
+            batch_niks = payload.nik_list[i:i + BATCH_SIZE]
+            logger.info(f"[MASS-MIGRATE] Fetching employees batch {i//BATCH_SIZE + 1}/{(total_niks + BATCH_SIZE - 1)//BATCH_SIZE} ({len(batch_niks)} NIKs)")
+            
+            try:
+                employees_res = supabase.table("master_employee").select("nik, full_name, email, auth_migrated, auth_user_id").in_("nik", batch_niks).execute()
+                if employees_res.data:
+                    all_employees.extend(employees_res.data)
+                    logger.info(f"[MASS-MIGRATE] Fetched {len(employees_res.data)} employees from batch")
+            except Exception as batch_err:
+                logger.error(f"[MASS-MIGRATE] Error fetching batch {i//BATCH_SIZE + 1}: {batch_err}", exc_info=True)
+                # Continue with next batch instead of failing completely
+        
+        employees_res = type('obj', (object,), {'data': all_employees})()
+        
         if not employees_res.data:
-            raise HTTPException(404, "Tidak ada employee yang ditemukan")
+            logger.warning(f"[MASS-MIGRATE] No employees found for NIKs: {payload.nik_list}")
+            raise HTTPException(404, f"Tidak ada employee yang ditemukan untuk NIK: {', '.join(payload.nik_list)}")
+        
+        logger.info(f"[MASS-MIGRATE] Found {len(employees_res.data)} employees in database")
+        
+        # Check if all requested NIKs were found
+        found_niks = {emp.get('nik') for emp in employees_res.data}
+        missing_niks = set(payload.nik_list) - found_niks
+        if missing_niks:
+            logger.warning(f"[MASS-MIGRATE] Some NIKs not found: {missing_niks}")
         
         # Generate default password jika tidak ada
         if not payload.default_password:
             alphabet = string.ascii_letters + string.digits
             payload.default_password = ''.join(secrets.choice(alphabet) for i in range(12))
+            logger.info(f"[MASS-MIGRATE] Generated random password (length: {len(payload.default_password)})")
+        else:
+            logger.info(f"[MASS-MIGRATE] Using provided password (length: {len(payload.default_password)})")
         
         hashed_password = get_password_hash(payload.default_password)
         
         # Setup Supabase Admin client
         service_role_key = settings.supabase_service_key or settings.supabase_key
-        from supabase import create_client as create_supabase_client
-        admin_supabase = create_supabase_client(settings.supabase_url, service_role_key)
+        if not service_role_key:
+            logger.error("[MASS-MIGRATE] Service role key not found in settings")
+            raise HTTPException(500, "Service role key tidak ditemukan. Pastikan SUPABASE_SERVICE_ROLE_KEY sudah di-set di .env")
+        
+        try:
+            from supabase import create_client as create_supabase_client
+            admin_supabase = create_supabase_client(settings.supabase_url, service_role_key)
+            logger.info("[MASS-MIGRATE] Supabase Admin client initialized successfully")
+        except Exception as admin_err:
+            logger.error(f"[MASS-MIGRATE] Failed to create Supabase Admin client: {admin_err}", exc_info=True)
+            raise HTTPException(500, f"Gagal membuat Supabase Admin client: {str(admin_err)}")
         
         results = []
+        total_employees = len(employees_res.data)
+        processed_count = 0
         
-        for emp in employees_res.data:
+        logger.info(f"[MASS-MIGRATE] Processing {total_employees} employees...")
+        
+        for idx, emp in enumerate(employees_res.data, 1):
+            processed_count = idx
             nik = emp.get('nik')
             email = emp.get('email')
             full_name = emp.get('full_name', 'Unknown')
             auth_user_id = emp.get('auth_user_id')
             auth_migrated = emp.get('auth_migrated', False)
             
+            # Progress logging setiap 50 user atau setiap 10% progress
+            if processed_count % 50 == 0 or processed_count % max(1, total_employees // 10) == 0:
+                progress_pct = (processed_count / total_employees * 100) if total_employees > 0 else 0
+                logger.info(f"[MASS-MIGRATE] Progress: {processed_count}/{total_employees} ({progress_pct:.1f}%) - Processing NIK={nik}")
+            else:
+                logger.debug(f"[MASS-MIGRATE] Processing employee {processed_count}/{total_employees}: NIK={nik}, Email={email}, FullName={full_name}, AuthMigrated={auth_migrated}, AuthUserID={auth_user_id}")
+            
             if not email:
+                logger.warning(f"[MASS-MIGRATE] Employee {nik} ({full_name}) has no email")
                 results.append(MigrationStatusResponse(
                     nik=nik,
                     email="",
@@ -1369,16 +1474,20 @@ def mass_migrate(
             
             try:
                 # Update password di master_employee
+                logger.info(f"[MASS-MIGRATE] Updating password for {nik} in master_employee")
                 supabase.table("master_employee").update({
                     "password_text": hashed_password
                 }).eq("nik", nik).execute()
+                logger.info(f"[MASS-MIGRATE] Password updated successfully for {nik}")
                 
                 if auth_user_id:
+                    logger.info(f"[MASS-MIGRATE] User {nik} already has auth_user_id, updating password in Supabase Auth")
                     try:
                         admin_supabase.auth.admin.update_user_by_id(
                             auth_user_id,
                             {"password": payload.default_password}
                         )
+                        logger.info(f"[MASS-MIGRATE] Successfully updated password in Supabase Auth for {nik}")
                         results.append(MigrationStatusResponse(
                             nik=nik,
                             email=email,
@@ -1387,6 +1496,7 @@ def mass_migrate(
                             auth_user_id=auth_user_id
                         ))
                     except Exception as update_err:
+                        logger.error(f"[MASS-MIGRATE] Failed to update password in Supabase Auth for {nik}: {update_err}", exc_info=True)
                         results.append(MigrationStatusResponse(
                             nik=nik,
                             email=email,
@@ -1395,6 +1505,7 @@ def mass_migrate(
                             error_message=f"Gagal update password: {str(update_err)}"
                         ))
                 else:
+                    logger.info(f"[MASS-MIGRATE] Creating new user in Supabase Auth for {nik} ({email})")
                     try:
                         auth_response = admin_supabase.auth.admin.create_user({
                             "email": email,
@@ -1405,13 +1516,17 @@ def mass_migrate(
                                 "nik": nik
                             }
                         })
+                        logger.info(f"[MASS-MIGRATE] Supabase Auth create_user response received for {nik}")
                         
                         if auth_response.user:
                             new_auth_user_id = auth_response.user.id
+                            logger.info(f"[MASS-MIGRATE] User created successfully in Supabase Auth for {nik}, auth_user_id: {new_auth_user_id}")
+                            
                             supabase.table("master_employee").update({
                                 "auth_user_id": new_auth_user_id,
                                 "auth_migrated": True
                             }).eq("nik", nik).execute()
+                            logger.info(f"[MASS-MIGRATE] Updated master_employee with auth_user_id for {nik}")
                             
                             results.append(MigrationStatusResponse(
                                 nik=nik,
@@ -1421,15 +1536,17 @@ def mass_migrate(
                                 auth_user_id=new_auth_user_id
                             ))
                         else:
+                            logger.error(f"[MASS-MIGRATE] Supabase Auth create_user returned no user for {nik}")
                             results.append(MigrationStatusResponse(
                                 nik=nik,
                                 email=email,
                                 full_name=full_name,
                                 status="error",
-                                error_message="Gagal membuat user di Supabase Auth"
+                                error_message="Gagal membuat user di Supabase Auth (response tidak mengandung user)"
                             ))
                     except Exception as create_err:
                         error_msg = str(create_err)
+                        logger.error(f"[MASS-MIGRATE] Exception creating user in Supabase Auth for {nik} ({email}): {error_msg}", exc_info=True)
                         if "already registered" in error_msg.lower() or "already exists" in error_msg.lower():
                             try:
                                 users_list = admin_supabase.auth.admin.list_users()
@@ -1453,9 +1570,9 @@ def mass_migrate(
                                         nik=nik,
                                         email=email,
                                         full_name=full_name,
-                                    status="error",
-                                    error_message="User sudah ada tapi tidak bisa diambil ID-nya"
-                                ))
+                                        status="error",
+                                        error_message="User sudah ada tapi tidak bisa diambil ID-nya"
+                                    ))
                             except Exception as status_err:
                                 logger.warning(f"Failed to append migration status for {nik}: {status_err}")
                                 results.append(MigrationStatusResponse(
@@ -1474,6 +1591,7 @@ def mass_migrate(
                                 error_message=f"Gagal membuat user: {error_msg}"
                             ))
             except Exception as e:
+                logger.error(f"[MASS-MIGRATE] Unexpected error processing {nik}: {e}", exc_info=True)
                 results.append(MigrationStatusResponse(
                     nik=nik,
                     email=email,
@@ -1485,6 +1603,15 @@ def mass_migrate(
         success_count = sum(1 for r in results if r.status == "success")
         already_migrated_count = sum(1 for r in results if r.status == "already_migrated")
         error_count = sum(1 for r in results if r.status == "error")
+        
+        logger.info(f"[MASS-MIGRATE] Migration completed. Summary: Success={success_count}, AlreadyMigrated={already_migrated_count}, Errors={error_count}")
+        
+        # Log detailed results
+        for r in results:
+            if r.status == "error":
+                logger.warning(f"[MASS-MIGRATE] Failed: {r.nik} ({r.full_name}) - {r.error_message}")
+            elif r.status == "success":
+                logger.info(f"[MASS-MIGRATE] Success: {r.nik} ({r.full_name}) - auth_user_id: {r.auth_user_id}")
         
         return {
             "status": "success",
@@ -1504,4 +1631,317 @@ def mass_migrate(
     except Exception as e:
         logger.error(f"mass_migrate failed: {e}", exc_info=True)
         raise HTTPException(500, f"Failed to migrate users: {str(e)}")
+
+
+@router.post("/mass-migrate-from-assignment")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+def mass_migrate_from_assignment(
+    request: Request,
+    default_password: Optional[str] = None,
+    force_reset: bool = False,
+    dry_run: bool = False,
+    is_active_only: bool = True,  # Hanya migrate employee dengan assignment aktif
+    current_user = Depends(get_current_user)
+):
+    """
+    Migrate semua employee yang ada di master_assignment ke Supabase Auth.
+    Langsung query dari database, tidak perlu kirim list NIK.
+    
+    Hanya ADMIN_HQ yang bisa akses (permission: employee.reset_password).
+    Optimized untuk handle 2000+ users dengan batch processing.
+    
+    Args:
+        default_password: Default password untuk semua user (optional, akan generate random jika kosong)
+        force_reset: Force reset password meskipun sudah di-migrate
+        dry_run: Dry run mode - hanya cek tanpa migrate
+        is_active_only: Hanya migrate employee dengan assignment aktif (default: True)
+    """
+    try:
+        # Check permission
+        if not check_permission(current_user, "employee.reset_password"):
+            raise HTTPException(403, "Permission denied. Required: employee.reset_password")
+        
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Starting migration from master_assignment")
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Force reset: {force_reset}, Dry run: {dry_run}, Active only: {is_active_only}")
+        
+        # Step 1: Get all unique NIKs from master_assignment
+        logger.info("[MASS-MIGRATE-ASSIGNMENT] Fetching NIKs from master_assignment...")
+        assignment_query = supabase.table("master_assignment").select("nik")
+        
+        if is_active_only:
+            assignment_query = assignment_query.eq("is_active", True)
+        
+        assignments_res = assignment_query.execute()
+        
+        if not assignments_res.data:
+            logger.warning("[MASS-MIGRATE-ASSIGNMENT] No assignments found")
+            raise HTTPException(404, "Tidak ada assignment yang ditemukan di database")
+        
+        # Get unique NIKs
+        unique_niks = list(set([a.get('nik') for a in assignments_res.data if a.get('nik')]))
+        total_niks = len(unique_niks)
+        
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Found {total_niks} unique employees with assignments")
+        
+        if total_niks == 0:
+            raise HTTPException(404, "Tidak ada employee dengan assignment yang ditemukan")
+        
+        # Step 2: Get all employees data in batches
+        BATCH_SIZE = 500
+        all_employees = []
+        
+        for i in range(0, total_niks, BATCH_SIZE):
+            batch_niks = unique_niks[i:i + BATCH_SIZE]
+            logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Fetching employees batch {i//BATCH_SIZE + 1}/{(total_niks + BATCH_SIZE - 1)//BATCH_SIZE} ({len(batch_niks)} NIKs)")
+            
+            try:
+                employees_res = supabase.table("master_employee").select("nik, full_name, email, auth_migrated, auth_user_id").in_("nik", batch_niks).execute()
+                if employees_res.data:
+                    all_employees.extend(employees_res.data)
+                    logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Fetched {len(employees_res.data)} employees from batch")
+            except Exception as batch_err:
+                logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Error fetching batch {i//BATCH_SIZE + 1}: {batch_err}", exc_info=True)
+        
+        if not all_employees:
+            logger.warning("[MASS-MIGRATE-ASSIGNMENT] No employees found in master_employee")
+            raise HTTPException(404, "Tidak ada employee yang ditemukan di master_employee")
+        
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Found {len(all_employees)} employees in database")
+        
+        # Step 3: Generate default password jika tidak ada
+        if not default_password:
+            alphabet = string.ascii_letters + string.digits
+            default_password = ''.join(secrets.choice(alphabet) for i in range(12))
+            logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Generated random password (length: {len(default_password)})")
+        else:
+            logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Using provided password (length: {len(default_password)})")
+        
+        hashed_password = get_password_hash(default_password)
+        
+        # Step 4: Setup Supabase Admin client
+        service_role_key = settings.supabase_service_key or settings.supabase_key
+        if not service_role_key:
+            logger.error("[MASS-MIGRATE-ASSIGNMENT] Service role key not found in settings")
+            raise HTTPException(500, "Service role key tidak ditemukan. Pastikan SUPABASE_SERVICE_ROLE_KEY sudah di-set di .env")
+        
+        try:
+            from supabase import create_client as create_supabase_client
+            admin_supabase = create_supabase_client(settings.supabase_url, service_role_key)
+            logger.info("[MASS-MIGRATE-ASSIGNMENT] Supabase Admin client initialized successfully")
+        except Exception as admin_err:
+            logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Failed to create Supabase Admin client: {admin_err}", exc_info=True)
+            raise HTTPException(500, f"Gagal membuat Supabase Admin client: {str(admin_err)}")
+        
+        # Step 5: Process migration (reuse logic from mass_migrate)
+        results = []
+        total_employees = len(all_employees)
+        processed_count = 0
+        
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Processing {total_employees} employees...")
+        
+        for idx, emp in enumerate(all_employees, 1):
+            processed_count = idx
+            nik = emp.get('nik')
+            email = emp.get('email')
+            full_name = emp.get('full_name', 'Unknown')
+            auth_user_id = emp.get('auth_user_id')
+            auth_migrated = emp.get('auth_migrated', False)
+            
+            # Progress logging setiap 50 user atau setiap 10% progress
+            if processed_count % 50 == 0 or processed_count % max(1, total_employees // 10) == 0:
+                progress_pct = (processed_count / total_employees * 100) if total_employees > 0 else 0
+                logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Progress: {processed_count}/{total_employees} ({progress_pct:.1f}%) - Processing NIK={nik}")
+            else:
+                logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] Processing employee {processed_count}/{total_employees}: NIK={nik}, Email={email}, FullName={full_name}, AuthMigrated={auth_migrated}, AuthUserID={auth_user_id}")
+            
+            if not email:
+                logger.warning(f"[MASS-MIGRATE-ASSIGNMENT] Employee {nik} ({full_name}) has no email")
+                results.append(MigrationStatusResponse(
+                    nik=nik,
+                    email="",
+                    full_name=full_name,
+                    status="error",
+                    error_message="Email tidak ditemukan"
+                ))
+                continue
+            
+            # Skip jika sudah migrated dan tidak force reset
+            if auth_migrated and auth_user_id and not force_reset:
+                results.append(MigrationStatusResponse(
+                    nik=nik,
+                    email=email,
+                    full_name=full_name,
+                    status="already_migrated",
+                    auth_user_id=auth_user_id
+                ))
+                continue
+            
+            if dry_run:
+                results.append(MigrationStatusResponse(
+                    nik=nik,
+                    email=email,
+                    full_name=full_name,
+                    status="success",
+                    auth_user_id=auth_user_id if auth_user_id else None
+                ))
+                continue
+            
+            try:
+                # Update password di master_employee
+                logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] Updating password for {nik} in master_employee")
+                supabase.table("master_employee").update({
+                    "password_text": hashed_password
+                }).eq("nik", nik).execute()
+                
+                if auth_user_id:
+                    logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] User {nik} already has auth_user_id, updating password in Supabase Auth")
+                    try:
+                        admin_supabase.auth.admin.update_user_by_id(
+                            auth_user_id,
+                            {"password": default_password}
+                        )
+                        logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] Successfully updated password in Supabase Auth for {nik}")
+                        results.append(MigrationStatusResponse(
+                            nik=nik,
+                            email=email,
+                            full_name=full_name,
+                            status="success",
+                            auth_user_id=auth_user_id
+                        ))
+                    except Exception as update_err:
+                        logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Failed to update password in Supabase Auth for {nik}: {update_err}", exc_info=True)
+                        results.append(MigrationStatusResponse(
+                            nik=nik,
+                            email=email,
+                            full_name=full_name,
+                            status="error",
+                            error_message=f"Gagal update password: {str(update_err)}"
+                        ))
+                else:
+                    logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] Creating new user in Supabase Auth for {nik} ({email})")
+                    try:
+                        auth_response = admin_supabase.auth.admin.create_user({
+                            "email": email,
+                            "password": default_password,
+                            "email_confirm": True,
+                            "user_metadata": {
+                                "full_name": full_name,
+                                "nik": nik
+                            }
+                        })
+                        
+                        if auth_response.user:
+                            new_auth_user_id = auth_response.user.id
+                            logger.debug(f"[MASS-MIGRATE-ASSIGNMENT] User created successfully in Supabase Auth for {nik}, auth_user_id: {new_auth_user_id}")
+                            
+                            supabase.table("master_employee").update({
+                                "auth_user_id": new_auth_user_id,
+                                "auth_migrated": True
+                            }).eq("nik", nik).execute()
+                            
+                            results.append(MigrationStatusResponse(
+                                nik=nik,
+                                email=email,
+                                full_name=full_name,
+                                status="success",
+                                auth_user_id=new_auth_user_id
+                            ))
+                        else:
+                            logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Supabase Auth create_user returned no user for {nik}")
+                            results.append(MigrationStatusResponse(
+                                nik=nik,
+                                email=email,
+                                full_name=full_name,
+                                status="error",
+                                error_message="Gagal membuat user di Supabase Auth (response tidak mengandung user)"
+                            ))
+                    except Exception as create_err:
+                        error_msg = str(create_err)
+                        logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Exception creating user in Supabase Auth for {nik} ({email}): {error_msg}", exc_info=True)
+                        if "already registered" in error_msg.lower() or "already exists" in error_msg.lower():
+                            try:
+                                users_list = admin_supabase.auth.admin.list_users()
+                                for user in users_list.users:
+                                    if user.email == email:
+                                        existing_auth_user_id = user.id
+                                        supabase.table("master_employee").update({
+                                            "auth_user_id": existing_auth_user_id,
+                                            "auth_migrated": True
+                                        }).eq("nik", nik).execute()
+                                        results.append(MigrationStatusResponse(
+                                            nik=nik,
+                                            email=email,
+                                            full_name=full_name,
+                                            status="success",
+                                            auth_user_id=existing_auth_user_id
+                                        ))
+                                        break
+                                else:
+                                    results.append(MigrationStatusResponse(
+                                        nik=nik,
+                                        email=email,
+                                        full_name=full_name,
+                                        status="error",
+                                        error_message="User sudah ada tapi tidak bisa diambil ID-nya"
+                                    ))
+                            except Exception as status_err:
+                                logger.warning(f"[MASS-MIGRATE-ASSIGNMENT] Failed to append migration status for {nik}: {status_err}")
+                                results.append(MigrationStatusResponse(
+                                    nik=nik,
+                                    email=email,
+                                    full_name=full_name,
+                                    status="error",
+                                    error_message=f"User sudah ada: {error_msg}"
+                                ))
+                        else:
+                            results.append(MigrationStatusResponse(
+                                nik=nik,
+                                email=email,
+                                full_name=full_name,
+                                status="error",
+                                error_message=f"Gagal membuat user: {error_msg}"
+                            ))
+            except Exception as e:
+                logger.error(f"[MASS-MIGRATE-ASSIGNMENT] Unexpected error processing {nik}: {e}", exc_info=True)
+                results.append(MigrationStatusResponse(
+                    nik=nik,
+                    email=email,
+                    full_name=full_name,
+                    status="error",
+                    error_message=str(e)
+                ))
+        
+        success_count = sum(1 for r in results if r.status == "success")
+        already_migrated_count = sum(1 for r in results if r.status == "already_migrated")
+        error_count = sum(1 for r in results if r.status == "error")
+        
+        logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Migration completed. Summary: Success={success_count}, AlreadyMigrated={already_migrated_count}, Errors={error_count}")
+        
+        # Log detailed results
+        for r in results:
+            if r.status == "error":
+                logger.warning(f"[MASS-MIGRATE-ASSIGNMENT] Failed: {r.nik} ({r.full_name}) - {r.error_message}")
+            elif r.status == "success":
+                logger.info(f"[MASS-MIGRATE-ASSIGNMENT] Success: {r.nik} ({r.full_name}) - auth_user_id: {r.auth_user_id}")
+        
+        return {
+            "status": "success",
+            "message": f"Migration complete. Success: {success_count}, Already migrated: {already_migrated_count}, Errors: {error_count}",
+            "results": [r.model_dump() for r in results],
+            "summary": {
+                "total": len(results),
+                "success": success_count,
+                "already_migrated": already_migrated_count,
+                "errors": error_count
+            },
+            "default_password": default_password if not dry_run else None,
+            "source": "master_assignment",
+            "is_active_only": is_active_only
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"mass_migrate_from_assignment failed: {e}", exc_info=True)
+        raise HTTPException(500, f"Failed to migrate users from assignment: {str(e)}")
 

@@ -1,4 +1,4 @@
-﻿// Display user information from view_auth_session
+// Display user information from view_auth_session
 async function displayUserInfo() {
     try {
         // Get user info from API (from view_auth_session)
@@ -240,7 +240,7 @@ async function populateRegionFilter() {
     if (!select) return;
     
     try {
-        const response = await authenticatedFetch('/api/auth/regions');
+        const response = await authenticatedFetch('/api/regions');
         const data = await response.json();
         
         select.innerHTML = '<option value="">All Regions</option>';
@@ -1136,7 +1136,7 @@ async function showCreatePositionHistoryModal() {
         const [jobTitlesRes, employeesRes, regionsRes] = await Promise.all([
             authenticatedFetch('/api/user-management/job-titles'),
             authenticatedFetch('/api/user-management/employees?limit=1000'),
-            authenticatedFetch('/api/auth/regions')
+            authenticatedFetch('/api/regions')
         ]);
         
         const jobTitlesData = await jobTitlesRes.json();
@@ -1741,7 +1741,7 @@ async function showCreateSlotModal() {
         // Load job titles, regions, and div_sls in parallel
         const [jobTitlesRes, regionsRes, divSlsRes] = await Promise.all([
             authenticatedFetch('/api/user-management/job-titles'),
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/user-management/div-sls')
         ]);
         
@@ -2483,7 +2483,7 @@ async function showUnifiedAssignmentModal(slotId = null) {
     try {
         // Load filter data
         const [regionsRes, branchesRes, deposRes, slotsRes] = await Promise.all([
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/auth/branches'),
             authenticatedFetch('/api/auth/depos'),
             authenticatedFetch('/api/user-management/slots?limit=1000&is_active=true')
@@ -2984,7 +2984,7 @@ async function showBulkCreateAssignmentModalOld() {
     try {
         // Load filter data
         const [regionsRes, branchesRes, deposRes] = await Promise.all([
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/auth/branches'),
             authenticatedFetch('/api/auth/depos')
         ]);
@@ -3542,7 +3542,7 @@ async function showBulkAddPositionHistoryModal() {
     try {
         // Load filter data and job titles
         const [regionsRes, branchesRes, deposRes, jobTitlesRes] = await Promise.all([
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/auth/branches'),
             authenticatedFetch('/api/auth/depos'),
             authenticatedFetch('/api/user-management/job-titles')
@@ -3841,7 +3841,7 @@ window.loadBulkPositionEmployees = async function() {
         
         // Reload location data for display
         const [regionsRes2, branchesRes2, deposRes2] = await Promise.all([
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/auth/branches'),
             authenticatedFetch('/api/auth/depos')
         ]);
@@ -4273,7 +4273,7 @@ async function showEditSlotModal(slotId) {
         // Load reference data for dropdowns
         const [jobTitlesRes, regionsRes, branchesRes, deposRes, divSlsRes] = await Promise.all([
             authenticatedFetch('/api/user-management/job-titles'),
-            authenticatedFetch('/api/auth/regions'),
+            authenticatedFetch('/api/regions'),
             authenticatedFetch('/api/auth/branches'),
             authenticatedFetch('/api/depots'),
             authenticatedFetch('/api/user-management/div-sls')

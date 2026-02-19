@@ -19,7 +19,7 @@ from app.models.enums import EngineVersion
 DEFAULT_ENGINE_VERSION_FLAG_NAME = "default_engine_version"
 from app.core.concurrency import heavy_job_guard
 from app.core.config import settings
-from app.core.supabase_singleton import get_supabase
+from app.core.supabase_singleton import get_supabase, reset_supabase_client
 from app.core.path_validators import validate_plan_id, validate_job_id
 from app.models.routing import PlanRequest, BatchSaveRequest, AdjustRequest, AddStoreRequest, RemoveStoreRequest, SwapStoresRequest, CloneStoreRequest
 from app.services.plan.actions import delete_plan_service, submit_plan_service
@@ -43,13 +43,38 @@ def create_plan(request: Request, payload: PlanRequest, current_user=Depends(get
         return create_plan_service(get_supabase(), payload, current_user)
 
 
+def _is_connection_error(e: Exception) -> bool:
+    s = str(e).lower()
+    return (
+        "connection" in s or "reset" in s or "timeout" in s or "refused" in s
+        or "10054" in s or "forcibly closed" in s or "connecterror" in s
+    )
+
+
 @router.get("/plans")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def get_plans(request: Request, depo_id: Optional[str] = None, current_user=Depends(get_current_user)):
     if not (check_permission(current_user, "plan.view") or check_permission(current_user, "view")):
         raise HTTPException(403, "Permission denied. Required: plan.view")
-    plans = fetch_plans_list(get_supabase(), depo_id)
-    return {"status": "success", "plans": plans}
+    last_error = None
+    for attempt in range(2):
+        try:
+            plans = fetch_plans_list(get_supabase(), depo_id)
+            return {"status": "success", "plans": plans}
+        except HTTPException:
+            raise
+        except Exception as e:
+            last_error = e
+            if attempt == 0 and _is_connection_error(e):
+                logger.warning(f"get_plans connection error, resetting client and retrying: {e}")
+                reset_supabase_client()
+                continue
+            break
+    logger.error(f"get_plans failed: {last_error}", exc_info=True)
+    detail = "Koneksi database terputus atau timeout. Silakan coba lagi." if last_error and _is_connection_error(last_error) else "Gagal memuat daftar plan."
+    if not settings.is_production and last_error:
+        detail = f"{detail} ({str(last_error)})"
+    raise HTTPException(status_code=500, detail=detail)
 
 
 @router.get("/get-plan-data/{plan_id}")
@@ -179,6 +204,8 @@ def set_engine_version(request: Request, payload: SetEngineVersionRequest, curre
         valid_values = ", ".join(EngineVersion.get_all_values())
         raise HTTPException(400, f"engine_version must be one of: {valid_values}")
     
+    if engine_version == EngineVersion.NEXT.value:
+        raise HTTPException(400, "Engine NEXT has been removed. Only CURRENT is supported.")
     try:
         success = set_default_engine_version(get_supabase(), engine_version)
         if success:
@@ -189,6 +216,8 @@ def set_engine_version(request: Request, payload: SetEngineVersionRequest, curre
             }
         else:
             raise HTTPException(500, "Failed to set default engine version")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     except Exception as e:
         raise HTTPException(500, f"Failed to set engine version: {str(e)}")
 
@@ -266,19 +295,23 @@ def adjust_store(request: Request, payload: AdjustRequest, current_user=Depends(
     Updates: sales_person_name, day_of_week, visit_ganjil, visit_genap
     Requires plan.edit permission.
     """
-    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
-        raise HTTPException(403, "Permission denied. Required: plan.edit")
-    
-    plan_id = validate_plan_id(payload.plan_id)
-    
     try:
+        if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+            raise HTTPException(403, "Permission denied. Required: plan.edit")
+        
+        plan_id = validate_plan_id(payload.plan_id)
+        
+        logger.info(f"[ADJUST] Adjusting store {payload.customer_code} in plan {plan_id} to {payload.target_sales_name} - {payload.target_day} ({payload.target_pekan})")
+        
         result = adjust_store_service(get_supabase(), payload)
+        
+        logger.info(f"[ADJUST] Successfully adjusted store {payload.customer_code}: {result.get('message', 'OK')}")
         return result
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"adjust_store endpoint failed: {e}", exc_info=True)
-        raise HTTPException(500, f"Failed to adjust store: {str(e)}")
+        logger.error(f"[ADJUST] adjust_store endpoint failed for store {payload.customer_code} in plan {payload.plan_id}: {e}", exc_info=True)
+        raise HTTPException(500, f"Gagal memindahkan toko: {str(e)}")
 
 
 @router.post("/add-store")
@@ -313,19 +346,23 @@ def remove_store(request: Request, payload: RemoveStoreRequest, current_user=Dep
     Deletes from generated_routes and updates store_count.
     Requires plan.edit permission.
     """
-    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
-        raise HTTPException(403, "Permission denied. Required: plan.edit")
-    
-    plan_id = validate_plan_id(payload.plan_id)
-    
     try:
+        if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+            raise HTTPException(403, "Permission denied. Required: plan.edit")
+        
+        plan_id = validate_plan_id(payload.plan_id)
+        
+        logger.info(f"[REMOVE] Removing store {payload.customer_code} from plan {plan_id}")
+        
         result = remove_store_from_plan_service(get_supabase(), payload)
+        
+        logger.info(f"[REMOVE] Successfully removed store {payload.customer_code}: {result.get('message', 'OK')}")
         return result
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"remove_store endpoint failed: {e}", exc_info=True)
-        raise HTTPException(500, f"Failed to remove store: {str(e)}")
+        logger.error(f"[REMOVE] remove_store endpoint failed for store {payload.customer_code} in plan {payload.plan_id}: {e}", exc_info=True)
+        raise HTTPException(500, f"Gagal menghapus toko: {str(e)}")
 
 
 @router.post("/swap-stores")
@@ -336,19 +373,23 @@ def swap_stores(request: Request, payload: SwapStoresRequest, current_user=Depen
     Exchanges sales_person_name, day_of_week, visit_ganjil, visit_genap.
     Requires plan.edit permission.
     """
-    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
-        raise HTTPException(403, "Permission denied. Required: plan.edit")
-    
-    plan_id = validate_plan_id(payload.plan_id)
-    
     try:
+        if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+            raise HTTPException(403, "Permission denied. Required: plan.edit")
+        
+        plan_id = validate_plan_id(payload.plan_id)
+        
+        logger.info(f"[SWAP] Swapping stores {payload.customer_code_1} and {payload.customer_code_2} in plan {plan_id}")
+        
         result = swap_stores_service(get_supabase(), payload)
+        
+        logger.info(f"[SWAP] Successfully swapped stores: {result.get('message', 'OK')}")
         return result
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"swap_stores endpoint failed: {e}", exc_info=True)
-        raise HTTPException(500, f"Failed to swap stores: {str(e)}")
+        logger.error(f"[SWAP] swap_stores endpoint failed for stores {payload.customer_code_1} and {payload.customer_code_2} in plan {payload.plan_id}: {e}", exc_info=True)
+        raise HTTPException(500, f"Gagal menukar assignment toko: {str(e)}")
 
 
 @router.post("/clone-store")
@@ -359,19 +400,23 @@ def clone_store(request: Request, payload: CloneStoreRequest, current_user=Depen
     Creates duplicate entry with new sales/day/pekan. Original remains unchanged.
     Requires plan.edit permission.
     """
-    if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
-        raise HTTPException(403, "Permission denied. Required: plan.edit")
-    
-    plan_id = validate_plan_id(payload.plan_id)
-    
     try:
+        if not (check_permission(current_user, "plan.edit") or check_permission(current_user, "edit")):
+            raise HTTPException(403, "Permission denied. Required: plan.edit")
+        
+        plan_id = validate_plan_id(payload.plan_id)
+        
+        logger.info(f"[CLONE] Cloning store {payload.customer_code} in plan {plan_id} to {payload.target_sales_name} - {payload.target_day} ({payload.target_pekan})")
+        
         result = clone_store_service(get_supabase(), payload)
+        
+        logger.info(f"[CLONE] Successfully cloned store {payload.customer_code}: {result.get('message', 'OK')}")
         return result
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"clone_store endpoint failed: {e}", exc_info=True)
-        raise HTTPException(500, f"Failed to clone store: {str(e)}")
+        logger.error(f"[CLONE] clone_store endpoint failed for store {payload.customer_code} in plan {payload.plan_id}: {e}", exc_info=True)
+        raise HTTPException(500, f"Gagal clone toko: {str(e)}")
 
 
 @router.get("/search-stores-not-in-plan")

@@ -41,7 +41,7 @@ Database (Supabase PostgreSQL)
 1. **Clone repository**
 ```bash
 git clone <repository-url>
-cd JKS-V5
+cd nabaticuan
 ```
 
 2. **Setup environment**
@@ -55,12 +55,18 @@ cd JKS-V5
 pip install -r requirements.txt
 ```
 
-4. **Run backend**
+4. **Build frontend** (untuk production/static)
+```bash
+npm ci
+npm run build
+```
+
+5. **Run backend**
 ```bash
 python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-5. **Access application**
+6. **Access application**
 - Login: `http://localhost:8000/login.html`
 - Portal: `http://localhost:8000/portal.html`
 - Routing Engine: `http://localhost:8000/dashboard.html`
@@ -68,31 +74,15 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 ## 📚 Documentation
 
-### Core Documentation
-- **[APPLICATION_OVERVIEW.md](documents/APPLICATION_OVERVIEW.md)** - Overview lengkap sistem, arsitektur, dan fitur-fitur
-- **[DEPLOYMENT_ROADMAP.md](documents/DEPLOYMENT_ROADMAP.md)** - Roadmap deployment lengkap dengan tahapan dan checklist
-- **[VALIDATION_RULES.md](documents/VALIDATION_RULES.md)** - Aturan validasi hierarkis untuk region, depo, dan branch
-
-### Setup & Configuration
-- **[START_BACKEND.md](documents/START_BACKEND.md)** - Panduan menjalankan backend server
-- **[ENV_SETUP.md](documents/ENV_SETUP.md)** - Panduan setup environment variables
-
-### System Documentation
-- **[SYSTEM_AUDIT_REPORT.md](documents/SYSTEM_AUDIT_REPORT.md)** - Laporan audit sistem lengkap
-- **[SYSTEM_SUMMARY.md](documents/SYSTEM_SUMMARY.md)** - Ringkasan cepat sistem untuk developer
-
-### Testing Documentation
-- **[PANDUAN_E2E_TESTING_USER_PERSPECTIVE.md](PANDUAN_E2E_TESTING_USER_PERSPECTIVE.md)** ⭐ **NEW** - Panduan E2E testing dari sudut pandang user (untuk tester non-teknis)
-- **[CHECKLIST_E2E_TESTING_USER.md](CHECKLIST_E2E_TESTING_USER.md)** ⭐ **NEW** - Checklist cepat untuk testing (bisa dicetak)
-- **[QUICK_REFERENCE_E2E_TESTING.md](QUICK_REFERENCE_E2E_TESTING.md)** ⭐ **NEW** - Quick reference ringkas untuk testing
-- **[PANDUAN_E2E_TESTING.md](PANDUAN_E2E_TESTING.md)** - Panduan lengkap E2E testing dengan detail teknis
-- **[PANDUAN_TEST_E2E_PRAKTIS.md](PANDUAN_TEST_E2E_PRAKTIS.md)** - Panduan praktis step-by-step testing
-- **[QUICK_START_E2E_TESTING.md](QUICK_START_E2E_TESTING.md)** - Quick start guide untuk testing
+- **[docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md)** - Checklist lengkap untuk deploy ke production
+- **[PANDUAN_E2E_PROSES.md](PANDUAN_E2E_PROSES.md)** - Panduan E2E testing dan proses
+- **[docs/STRATEGI_ROAD.md](docs/STRATEGI_ROAD.md)** - Strategi routing berbasis jalan raya (OSRM)
+- **[docs/ROAD_ROUTING.md](docs/ROAD_ROUTING.md)** - Rute mengikuti jalan raya di peta
 
 ## 🎯 Key Features
 
 ### 1. Intelligent Route Planning
-- **4 Clustering Strategies:** NATURAL, BLOCKING, CROSSDOCK, PIZZA
+- **Strategies:** NATURAL, SECTOR, TRAFFIC, ROAD (jalan raya via OSRM)
 - **TSP Optimization:** OR-Tools solver untuk rute optimal
 - **Multi-day Planning:** 5-6 working days support
 - **Performance:** Generate 2000-store plan in ~15 seconds

@@ -4,6 +4,8 @@ from typing import Any, Dict, List, Optional
 
 from supabase import Client
 
+from app.core.logger import logger
+
 
 def fetch_plan_data_rows(supabase: Client, plan_id: str) -> List[Dict[str, Any]]:
     # Fetch all records using cursor-based pagination (lebih reliable daripada range)
@@ -96,16 +98,37 @@ def fetch_plans_list(supabase: Client, depo_id: Optional[str]) -> List[Dict[str,
     # Fetch all teams using pagination (Supabase default limit is 1000)
     all_teams_data: List[Dict[str, Any]] = []
     start = 0
+    max_retries = 3
     
     while True:
-        # Create new query object in each iteration
-        teams_query = supabase.table("sales_teams").select(
-            "plan_id, target_flags, personnel, strategy, lock_level, cycle_mode"
-        ).in_("plan_id", plan_ids)
+        retry_count = 0
+        success = False
+        teams_res = None
         
-        teams_res = teams_query.range(start, start + page_size - 1).execute()
-        if not teams_res.data or len(teams_res.data) == 0:
+        while retry_count < max_retries and not success:
+            try:
+                # Create new query object in each iteration
+                teams_query = supabase.table("sales_teams").select(
+                    "plan_id, target_flags, personnel, strategy, lock_level, cycle_mode"
+                ).in_("plan_id", plan_ids)
+                
+                teams_res = teams_query.range(start, start + page_size - 1).execute()
+                success = True
+                
+            except Exception as e:
+                retry_count += 1
+                if retry_count >= max_retries:
+                    logger.error(f"[FETCH_PLANS_LIST] Failed to fetch teams after {max_retries} retries: {e}", exc_info=True)
+                    # Continue with partial data rather than crashing
+                    teams_res = None
+                    break
+                logger.warning(f"[FETCH_PLANS_LIST] Retry {retry_count}/{max_retries} for teams query: {e}")
+                import time
+                time.sleep(0.5 * retry_count)  # Exponential backoff
+        
+        if not success or teams_res is None or not teams_res.data or len(teams_res.data) == 0:
             break
+            
         all_teams_data.extend(teams_res.data)
         if len(teams_res.data) < page_size:
             break

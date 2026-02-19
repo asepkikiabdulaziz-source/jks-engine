@@ -1,0 +1,39 @@
+# Git
+.git
+.gitignore
+
+# Env (secrets - never in image)
+.env
+.env.*
+
+# Python
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# Node (rebuilt in Docker)
+node_modules/
+
+# Build output (rebuilt in Docker)
+dist/
+
+# Docs & dev
+docs/
+*.md
+!README.md
+
+# Logs & temp
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Cypress kept - Dockerfile copies it for build
+
+# Tests
+tests/
+*.test.py

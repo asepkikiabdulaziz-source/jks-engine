@@ -124,12 +124,14 @@
     </div>
 
     <script>
-        // Configuration - Use same API_URL as utils.js for consistency
+        // Configuration - Determine backend API URL
         const API_BASE_URL = (() => {
-            if (window.location.protocol === 'file:') {
-                console.warn('[API] Running from file:// protocol. Using localhost:8000 as fallback.');
+            // If running from file:// or development server (5500), use backend on 8000
+            if (window.location.protocol === 'file:' || window.location.port === '5500' || window.location.port === '3000') {
+                console.warn('[API] Running from development environment. Using localhost:8000 as backend.');
                 return 'http://localhost:8000';
             }
+            // Production: use same origin as frontend
             return window.location.origin;
         })();
         
@@ -187,10 +189,47 @@
                     })
                 });
 
-                const data = await response.json();
+                // Parse JSON with proper error handling
+                let data = {};
+                try {
+                    const contentType = response.headers.get('content-type') || '';
+                    const text = await response.text();
+                    
+                    // Only parse if we have content and it's JSON
+                    if (text && text.trim()) {
+                        if (contentType.includes('application/json')) {
+                            data = JSON.parse(text);
+                        } else {
+                            // Try to parse anyway (some servers don't set content-type correctly)
+                            try {
+                                data = JSON.parse(text);
+                            } catch (e) {
+                                console.warn('[LOGIN] Response is not JSON:', text.substring(0, 100));
+                                data = { detail: text || 'Login gagal' };
+                            }
+                        }
+                    } else {
+                        // Empty response
+                        console.warn('[LOGIN] Empty response from server');
+                        data = { detail: 'Server returned empty response' };
+                    }
+                } catch (parseError) {
+                    console.error('[LOGIN] JSON parse error:', parseError);
+                    // If parsing fails, create error object
+                    data = { detail: 'Gagal memproses response dari server' };
+                }
 
                 if (!response.ok) {
-                    throw new Error(data.detail || 'Login gagal');
+                    throw new Error(data.detail || data.message || `Login gagal (Status: ${response.status})`);
+                }
+
+                // Validate response data
+                if (!data.access_token) {
+                    throw new Error('Response tidak valid: access_token tidak ditemukan');
+                }
+                
+                if (!data.user) {
+                    throw new Error('Response tidak valid: user profile tidak ditemukan');
                 }
 
                 // Login successful
@@ -224,11 +263,37 @@
                 console.error('Login error:', error);
                 setLoadingState(false);
 
+                // Build detailed error message for debugging
+                let errorMessage = error.message || 'Terjadi kesalahan saat login. Coba lagi.';
+                let debugInfo = '';
+                
+                // Handle specific error types
+                if (error.name === 'TypeError' && error.message.includes('fetch')) {
+                    errorMessage = 'Tidak dapat terhubung ke server. Pastikan backend sedang berjalan.';
+                    debugInfo = 'Network error - check API_BASE_URL and backend status';
+                } else if (error.name === 'SyntaxError' && error.message.includes('JSON')) {
+                    errorMessage = 'Response dari server tidak valid. Coba lagi atau hubungi administrator.';
+                    debugInfo = 'JSON parse error - server may have returned invalid response';
+                }
+                
+                // Log full error details
+                if (error.response) {
+                    debugInfo = `Status: ${error.response.status}, Body: ${JSON.stringify(error.response)}`;
+                }
+                console.warn('[LOGIN DEBUG]', debugInfo, 'Error:', error);
+
                 Swal.fire({
                     icon: 'error',
                     title: 'Login Gagal',
-                    text: error.message || 'Terjadi kesalahan saat login. Coba lagi.',
-                    confirmButtonColor: '#18181b'
+                    text: errorMessage,
+                    footer: debugInfo ? `<small style="color:#666;">Debug: ${debugInfo}</small>` : '',
+                    confirmButtonColor: '#18181b',
+                    didOpen: () => {
+                        // Allow user to copy debug info
+                        if (debugInfo) {
+                            console.log('[LOGIN] Full error for debugging:', error);
+                        }
+                    }
                 });
             }
         });

@@ -47,14 +47,28 @@ class Settings(BaseSettings):
     
     # TSP Settings
     tsp_time_limit_seconds: int = Field(default=30, validation_alias=AliasChoices("TSP_TIME_LIMIT_SECONDS"))
+    
+    # Distance Validation
+    # Default maksimum jarak dari depo (dalam km). Bisa di-override per depo di database.
+    # Jika depo tidak punya max_distance_km di database, gunakan nilai ini.
+    default_max_distance_km: float = Field(default=100.0, validation_alias=AliasChoices("DEFAULT_MAX_DISTANCE_KM"))
 
     # Concurrency (protect CPU/DB heavy endpoints)
     # IMPORTANT: this is per-process. For true horizontal scaling, use a job queue.
     max_concurrent_heavy_jobs: int = Field(default=2, validation_alias=AliasChoices("MAX_CONCURRENT_HEAVY_JOBS"))
     
+    # Upload Preview Limit
+    # Maximum number of rows to show in upload preview (0 = unlimited)
+    # Note: Error rows are always shown (no limit), this only limits valid rows
+    upload_preview_limit: int = Field(default=10000, validation_alias=AliasChoices("UPLOAD_PREVIEW_LIMIT"))
+    
     # Environment
     environment: str = Field(default="development", validation_alias=AliasChoices("ENVIRONMENT"))
     
+    # OSRM Routing (untuk tampilan rute mengikuti jalan raya)
+    # Kosongkan atau hapus untuk gunakan public OSRM. Bisa pakai self-hosted.
+    osrm_routing_url: Optional[str] = Field(default=None, validation_alias=AliasChoices("OSRM_ROUTING_URL"))
+
     # Feature Flags (dengan fallback ke env vars)
     multi_app_portal_enabled: bool = False
     portal_redirect_enabled: bool = False

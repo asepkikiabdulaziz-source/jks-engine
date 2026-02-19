@@ -22,7 +22,7 @@ steps:
       - '${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO_NAME}/${_SERVICE_NAME}'
     id: 'push-image'
 
-  # Deploy ke Cloud Run
+  # Deploy ke Cloud Run (WAJIB: jalankan setup-secrets.sh dulu)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
@@ -51,7 +51,9 @@ steps:
       - '--concurrency'
       - '${_CONCURRENCY:-80}'
       - '--set-env-vars'
-      - 'ENVIRONMENT=production'
+      - 'ENVIRONMENT=production,LOG_LEVEL=INFO'
+      - '--set-secrets'
+      - 'SUPABASE_URL=supabase-url:latest,SUPABASE_ANON_KEY=supabase-anon-key:latest,SUPABASE_SERVICE_ROLE_KEY=supabase-service-key:latest,SECRET_KEY=secret-key:latest'
     id: 'deploy-cloud-run'
 
 # Substitutions (dapat di-override saat trigger)

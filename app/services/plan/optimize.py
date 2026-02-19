@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 from fastapi import HTTPException
@@ -108,83 +108,76 @@ def apply_visit_order_updates(supabase: Client, plan_id: str, rows: List[Dict[st
 
 
 def reoptimize_plan_visit_order(supabase: Client, plan_id: str, job_id: Optional[str] = None) -> Dict[str, Any]:
-    # ✅ DISABLED: TSP optimization disabled untuk future development
-    # Fitur ini sering gagal untuk dataset yang kompleks
-    # TODO: Improve TSP algorithm stability dan error handling
+    """Jalankan TSP (nearest-neighbor) per grup (sales, day, ganjil, genap), update visit_order di generated_routes."""
     from fastapi import HTTPException
-    raise HTTPException(
-        status_code=503,
-        detail="Fitur Optimasi Urutan (TSP) sedang dalam tahap pengembangan. Fitur ini akan tersedia di versi berikutnya setelah perbaikan algoritma."
-    )
-    
-    # Original implementation (commented for future reference):
-    # try:
-    #     # Initialize progress tracking
-    #     if not job_id:
-    #         job_id = f"reoptimize-{plan_id}"
-    #     set_progress(job_id, "🔄 Memulai optimasi urutan kunjungan (TSP)...")
-    #     
-    #     _, depo_lat, depo_lon = get_plan_depo_coords(supabase, plan_id)
-    #     set_progress(job_id, "📍 Mengambil koordinat depo...")
-    #     
-    #     rows = fetch_plan_points_for_tsp(supabase, plan_id)
-    #     if not rows:
-    #         set_progress(job_id, "⚠️ Tidak ada data rute untuk dioptimasi")
-    #         return {"status": "success", "message": "Tidak ada data rute untuk dioptimasi", "updated": 0}
-    #
-    #     set_progress(job_id, f"📊 Memproses {len(rows)} toko...")
-    #     grouped = group_rows_for_tsp(rows)
-    #     
-    #     total_groups = len(grouped)
-    #     set_progress(job_id, f"📋 Ditemukan {total_groups} grup rute untuk dioptimasi", current=0, total=total_groups)
-    #     
-    #     updated_total: int = 0
-    #     groups_total: int = 0
-    #     current_group = 0
-    #     
-    #     for (sales_name, day_name, is_ganjil, is_genap), group_rows in grouped.items():
-    #         current_group += 1
-    #         
-    #         # Update progress BEFORE processing (untuk sinkronisasi yang lebih baik)
-    #         progress_msg = format_tsp_message(sales_name, day_name, is_ganjil, is_genap, 0)
-    #         set_progress(job_id, f"🔄 {progress_msg}", current=current_group, total=total_groups)
-    #         
-    #         df_group = pd.DataFrame(group_rows)
-    #         df_group["latitude"] = pd.to_numeric(df_group.get("latitude"), errors="coerce")
-    #         df_group["longitude"] = pd.to_numeric(df_group.get("longitude"), errors="coerce")
-    #         df_group = df_group.dropna(subset=["latitude", "longitude"])
-    #         if df_group.empty or len(df_group) <= 1:
-    #             # Update progress even if skipped
-    #             set_progress(job_id, f"⏭️ Melewati {sales_name} - {day_name} (tidak cukup data)", current=current_group, total=total_groups)
-    #             continue
-    #         
-    #         # Update progress: sedang memproses
-    #         set_progress(job_id, f"⚙️ Memproses {sales_name} - {day_name}...", current=current_group, total=total_groups)
-    #         
-    #         ordered_codes = optimize_codes_for_group(df_group[["customer_code", "latitude", "longitude"]], float(depo_lat), float(depo_lon))
-    #         if not ordered_codes:
-    #             set_progress(job_id, f"⚠️ {sales_name} - {day_name}: Gagal optimasi", current=current_group, total=total_groups)
-    #             continue
-    #         
-    #         # Update progress: sedang update database
-    #         set_progress(job_id, f"💾 Menyimpan hasil untuk {sales_name} - {day_name}...", current=current_group, total=total_groups)
-    #         
-    #         updated = apply_visit_order_updates(supabase, plan_id, group_rows, ordered_codes)
-    #         updated_total += int(updated)
-    #         groups_total += 1
-    #         
-    #         # Update progress with completion message
-    #         completed_msg = format_tsp_message(sales_name, day_name, is_ganjil, is_genap, updated)
-    #         set_progress(job_id, completed_msg, current=current_group, total=total_groups)
-    #         
-    #         logger.info(f"[TSP] optimized plan={plan_id} sales={sales_name} day={day_name} ganjil={is_ganjil} genap={is_genap} updated={updated}")
-    #
-    #     set_progress(job_id, f"✅ Optimasi selesai! {groups_total} grup dioptimasi, {updated_total} toko diupdate")
-    #     return {"status": "success", "message": f"TSP optimization selesai untuk {groups_total} group.", "groups": groups_total, "updated": updated_total}
-    # except HTTPException:
-    #     raise
-    # except Exception as e:
-    #     logger.error(f"reoptimize_plan_visit_order failed for {plan_id}: {e}", exc_info=True)
-    #     raise safe_error("Gagal optimasi urutan (TSP)", details=str(e))
+    try:
+        if not job_id:
+            job_id = f"reoptimize-{plan_id}"
+        set_progress(job_id, "🔄 Memulai optimasi urutan kunjungan (TSP)...")
+
+        _, depo_lat, depo_lon = get_plan_depo_coords(supabase, plan_id)
+        set_progress(job_id, "📍 Mengambil koordinat depo...")
+
+        rows = fetch_plan_points_for_tsp(supabase, plan_id)
+        if not rows:
+            set_progress(job_id, "⚠️ Tidak ada data rute untuk dioptimasi")
+            return {"status": "success", "message": "Tidak ada data rute untuk dioptimasi", "groups": 0, "updated": 0}
+
+        set_progress(job_id, f"📊 Memproses {len(rows)} toko...")
+        grouped = group_rows_for_tsp(rows)
+
+        total_groups = len(grouped)
+        set_progress(job_id, f"📋 Ditemukan {total_groups} grup rute untuk dioptimasi", current=0, total=total_groups)
+
+        updated_total: int = 0
+        groups_total: int = 0
+        current_group = 0
+
+        for (sales_name, day_name, is_ganjil, is_genap), group_rows in grouped.items():
+            current_group += 1
+
+            progress_msg = format_tsp_message(sales_name, day_name, is_ganjil, is_genap, 0)
+            set_progress(job_id, f"🔄 {progress_msg}", current=current_group, total=total_groups)
+
+            df_group = pd.DataFrame(group_rows)
+            df_group["latitude"] = pd.to_numeric(df_group.get("latitude"), errors="coerce")
+            df_group["longitude"] = pd.to_numeric(df_group.get("longitude"), errors="coerce")
+            df_group = df_group.dropna(subset=["latitude", "longitude"])
+            if df_group.empty or len(df_group) <= 1:
+                set_progress(job_id, f"⏭️ Melewati {sales_name} - {day_name} (tidak cukup data)", current=current_group, total=total_groups)
+                continue
+
+            set_progress(job_id, f"⚙️ Memproses {sales_name} - {day_name}...", current=current_group, total=total_groups)
+
+            ordered_codes = optimize_codes_for_group(df_group, float(depo_lat), float(depo_lon))
+            if not ordered_codes:
+                set_progress(job_id, f"⚠️ {sales_name} - {day_name}: Gagal optimasi", current=current_group, total=total_groups)
+                continue
+
+            set_progress(job_id, f"💾 Menyimpan hasil untuk {sales_name} - {day_name}...", current=current_group, total=total_groups)
+
+            updated = apply_visit_order_updates(supabase, plan_id, group_rows, ordered_codes)
+            updated_total += int(updated)
+            groups_total += 1
+
+            completed_msg = format_tsp_message(sales_name, day_name, is_ganjil, is_genap, updated)
+            set_progress(job_id, completed_msg, current=current_group, total=total_groups)
+
+            logger.info(f"[TSP] optimized plan={plan_id} sales={sales_name} day={day_name} ganjil={is_ganjil} genap={is_genap} updated={updated}")
+
+        set_progress(job_id, f"✅ Optimasi selesai! {groups_total} grup dioptimasi, {updated_total} toko diupdate")
+        return {
+            "status": "success",
+            "message": f"TSP optimization selesai untuk {groups_total} group.",
+            "groups": groups_total,
+            "groups_processed": groups_total,
+            "updated": updated_total,
+            "routes_optimized": updated_total,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"reoptimize_plan_visit_order failed for {plan_id}: {e}", exc_info=True)
+        raise safe_error("Gagal optimasi urutan (TSP)", details=str(e))
 
 

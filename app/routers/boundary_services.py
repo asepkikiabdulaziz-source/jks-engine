@@ -174,31 +174,22 @@ def get_gap_map(depo_id: str, current_user = Depends(get_current_user)):
         logger.info(f"Found {len(combinations)} unique kecamatan combinations for gap map")
         logger.debug(f"Sample combination: {combinations[0] if combinations else 'none'}")
 
-        # ✅ DISABLED: Gap Map feature disabled untuk future development
-        # Fitur ini sering timeout untuk area besar atau banyak toko
-        # TODO: Optimize RPC function dan implement batch processing yang lebih robust
-        raise HTTPException(
-            status_code=503,
-            detail="Fitur Gap Map sedang dalam tahap pengembangan. Fitur ini akan tersedia di versi berikutnya setelah optimasi performa."
-        )
-        
-        # Original implementation (commented for future reference):
-        # try:
-        #     result = supabase.rpc('get_gap_map_by_combinations', {
-        #         'p_kecamatan_combinations': combinations
-        #     }).execute()
-        #
-        #     if result.data and result.data.get('features'):
-        #         feature_count = len(result.data.get('features', []))
-        #         logger.info(f"Gap map loaded successfully: {feature_count} kelurahan")
-        #         return result.data
-        #     else:
-        #         logger.warning("RPC returned empty features for gap map")
-        #         return {"type": "FeatureCollection", "features": []}
-        #
-        # except Exception as rpc_error:
-        #     logger.error(f"RPC function get_gap_map_by_combinations failed: {rpc_error}", exc_info=True)
-        #     return {"type": "FeatureCollection", "features": []}
+        try:
+            result = supabase.rpc('get_gap_map_by_combinations', {
+                'p_kecamatan_combinations': combinations
+            }).execute()
+
+            if result.data and result.data.get('features'):
+                feature_count = len(result.data.get('features', []))
+                logger.info(f"Gap map loaded successfully: {feature_count} kelurahan")
+                return result.data
+            else:
+                logger.warning("RPC returned empty features for gap map")
+                return {"type": "FeatureCollection", "features": []}
+
+        except Exception as rpc_error:
+            logger.error(f"RPC function get_gap_map_by_combinations failed: {rpc_error}", exc_info=True)
+            return {"type": "FeatureCollection", "features": []}
 
     except HTTPException:
         raise
